@@ -1866,10 +1866,38 @@
     const wasFloor = p => !movedItems.includes(p) && !tiersMoved.some(t => { const o = drag.orig ? drag.orig.get(t.id) : null; return SS.hinaContains(o ? Object.assign({}, t, { x: o.x, y: o.y }) : t, p.x, p.y, 0); });
     return settleOnTiers(near, wasFloor);
   }
+  /**
+   * 奏者1人を、ほかの奏者の席の上へ動かして離したとき：2人の席を入れ替える（Alt を押しながらだと、そのまま）
+   * 入れ替えたら相手の奏者を返す
+   */
+  function trySwap(e) {
+    if (drag.kind !== 'move' || !drag.moved || e.altKey || !drag.orig || drag.orig.size !== 1) return null;
+    const a = byId(drag.primary);
+    if (!a || a.type !== 'player' || matesOf(a).length) return null;
+    const r = opts().seatR * 1.2;
+    const b = players().filter(q => q !== a && !matesOf(q).length && Math.hypot(q.x - a.x, q.y - a.y) < r).sort((u, v) => Math.hypot(u.x - a.x, u.y - a.y) - Math.hypot(v.x - a.x, v.y - a.y))[0];
+    if (!b) return null;
+    const o = drag.orig.get(a.id);
+    const seatA = { x: o.x, y: o.y, rot: a.rot, desk: a.desk, ax: a.ax, ay: a.ay, ar: a.ar };
+    const seatB = { x: b.x, y: b.y, rot: b.rot, desk: b.desk, ax: b.ax, ay: b.ay, ar: b.ar };
+    const put = (it, st) => { ['x', 'y', 'rot', 'desk', 'ax', 'ay', 'ar'].forEach(k => { if (st[k] === undefined) delete it[k]; else it[k] = st[k]; }); };
+    put(a, seatB); put(b, seatA);
+    return b;
+  }
   function endPointer(e) {
     pointers.delete(e.pointerId);
     if (!drag) return;
     renderNow();
+    const swapped = trySwap(e);
+    if (swapped) {
+      if (fastRaf) { cancelAnimationFrame(fastRaf); fastRaf = 0; }
+      const a = byId(drag.primary);
+      const nm = p => (p.name ? p.name + '（' + (p.label || '奏者') + '）' : p.label || '奏者');
+      drag = null;
+      render(); renderOverlay(); renderProps(); renderCounts();
+      toast(`${nm(a)}と${nm(swapped)}の席を入れ替えました（Alt を押しながら離すと、入れ替えずにそこへ置きます）`, true);
+      return;
+    }
     // かるい描き直しでドラッグしていたとき：指を離したら、ぜんぶを1回描き直す（⚠ 確認・パート名の置き場所・自動保存）
     if (drag.fast || /^stage/.test(drag.kind)) {
       clearTimeout(stageRAF); clearTimeout(drag.setT);
@@ -2059,9 +2087,12 @@
   }
 
   // 範囲・投げ縄で選ぶ。ひな壇（平台）は、ほかに何も入っていないときだけ選ぶ
+  // 奏者が入っているときは、奏者と楽器だけ（指揮台・文字・ひな壇・平台・上がり段などの台は選ばない。いっしょに動いてしまうので）
+  const STRUCT = new Set(['hina', 'podium', 'text', 'stairs', 'runway', ...SS.RISERS]);
   function pickIn(base, test) {
     const hit = doc().items.filter(test);
-    const noHina = hit.filter(it => it.type !== 'hina');
+    const hasP = hit.some(it => it.type === 'player');
+    const noHina = hit.filter(it => (hasP ? !STRUCT.has(it.type) : it.type !== 'hina'));
     S.sel = new Set(base);
     (noHina.length ? noHina : hit).forEach(it => S.sel.add(it.id));
   }
@@ -2205,6 +2236,8 @@
     $('ctxCount').textContent = sel.length > 1 ? sel.length + '個' : (one.type === 'player' ? (one.label || '奏者') : (SS.CATALOG[one.type] || {}).name || '');
     const anc = growAnchor();
     $('ctxRow').hidden = !anc;
+    const partN = one && one.type === 'player' && one.label ? players().filter(p => p.label === one.label).length : 0;
+    $('ctxPart').hidden = partN < 2;
     if (anc) $('ctxRow').querySelector('small').textContent = sel.length === 1 ? '列を選択' : nextGrow(byId(anc)).short + 'を選択';
     $('ctx3d').hidden = !(one && one.type === 'player');
     $('ctxLead').hidden = !sel.every(it => it.type === 'player');
@@ -2232,6 +2265,12 @@
       const a = b.getAttribute('data-ctx');
       const sel = selected();
       if (a === 'edit') { $('ctxEdit').hidden = !$('ctxEdit').hidden; positionCtxBar(); if (!$('ctxEdit').hidden) $('ctxLabel').focus(); return; }
+      if (a === 'part') {
+        const one = sel[0], ps = players().filter(p => p.label === one.label);
+        S.sel = new Set(ps.map(p => p.id)); S.selAnchor = one.id;
+        toast(`パート（${one.label}）の${ps.length}人を選びました`);
+        renderOverlay(); renderProps(); positionCtxBar(); return;
+      }
       if (a === 'row') { growSelection(growAnchor() || sel[0].id); renderOverlay(); renderProps(); positionCtxBar(); return; }
       if (a === 'view3d') { SS.view3d.open(sel[0].id); return; }
       if (a === 'lead') {
@@ -2410,7 +2449,7 @@
   let tidyVariant = null; // ✨整える：いくつか試すときの、その回の試し方
   function tidyOpts() {
     const o = { symmetric: $('optSymmetric').checked, evenRows: $('optEvenRows').checked, minGap: opts().seatR * 2 + 14 };
-    if (tidyVariant) { if (tidyVariant.evenRows === false) o.evenRows = false; if (tidyVariant.symmetric === false) o.symmetric = false; if (tidyVariant.oneRow) o.oneRow = true; }
+    if (tidyVariant) { if (tidyVariant.evenRows === false) o.evenRows = false; if (tidyVariant.symmetric === false) o.symmetric = false; if (tidyVariant.oneRow) o.oneRow = true; if (tidyVariant.noSplit) o.noSplit = true; }
     return o;
   }
 
@@ -2669,7 +2708,8 @@
     const restore = () => snap.forEach(o => { o.it.x = o.x; o.it.y = o.y; o.it.rot = o.rot; });
     const warnN = () => SS.checks(d).reduce((a, w) => a + (w.spots ? w.spots.length : 1), 0);
     // 選んだ人だけのときは、まず「1列」とみなして（同じ所に前後2人いるときだけ分ける）
-    const VARIANTS = (whole ? [] : [{ oneRow: true }, { oneRow: true, symmetric: false }]).concat([{}, { evenRows: false }, { evenRows: false, symmetric: false }, { keepShape: true }]);
+    // （最後に、列を分けない前のやり方も試す。どの図でも、前より ⚠ が多くならないように）
+    const VARIANTS = (whole ? [] : [{ oneRow: true }, { oneRow: true, symmetric: false }]).concat([{}, { evenRows: false }, { evenRows: false, symmetric: false }, { noSplit: true }, { keepShape: true }]);
     let best = null;
     for (const v of VARIANTS) {
       restore(); tidyVariant = v;
@@ -4955,7 +4995,8 @@
         <li><b>ひな形</b>：左の「ひな形」から近い編成を選ぶこともできます。</li>
         <li><b>マイひな形</b>：「ひな形」の一番上の「＋ 今の配置をマイひな形に保存」で、今の配置に名前をつけて取っておけます。次からはカードを押すだけ。このブラウザの中にだけ保存されます（ほかの機械では「💾 保存/開く」のファイルで）。</li>
         <li><b>動かす</b>：奏者や楽器をドラッグ。ほかの人と位置がそろうと<b>ピンクのガイド線</b>が出て、ぴったり合います。何もないところをドラッグすると<b>範囲でまとめて選択</b>できます。</li>
-        <li><b>選ぶと操作バーが出ます</b>：✏️名前・パート入力／回転／指揮者の方を向く／複製／削除。<b>2回タップ</b>でその列（同じ段・同じ列の人）をまとめて選択。続けてタップするか、操作バーの「⋯」を押すたびに<b>パート → 楽器の仲間（木管・金管・弦など）→ 全員</b>と広がります。<b>⬚・➰ のときは、人をタップすると1人ずつ足す・外す</b>ができます（スマホでも）。右の「選択中」タブの「複製・削除・同じパートを選ぶ」は1つ以上、「位置合わせ」は2つ以上選んだときに出ます。</li>
+        <li><b>選ぶと操作バーが出ます</b>：✏️名前・パート入力／回転／指揮者の方を向く／複製／削除。<b>2回タップ</b>でその列（同じ段・同じ列の人）をまとめて選択。続けてタップするか、操作バーの「⋯」を押すたびに<b>パート → 楽器の仲間（木管・金管・弦など）→ 全員</b>と広がります。<b>⬚・➰ のときは、人をタップすると1人ずつ足す・外す</b>ができます（スマホでも）。1人を選んで操作バーの<b>「🎵 パート」</b>で同じパートの人をまとめて選べます。囲んで選ぶと、奏者と楽器だけが選ばれます（指揮台・ひな壇は入りません）。</li>
+        <li><b>席を入れ替える</b>：奏者を、ほかの奏者の席の上へドラッグして離すと、<b>2人の席が入れ替わります</b>（Alt を押しながら離すと、入れ替えずにそこへ置きます）。右の「選択中」タブの「複製・削除・同じパートを選ぶ」は1つ以上、「位置合わせ」は2つ以上選んだときに出ます。</li>
         <li><b>部品を足す</b>：「部品」で押してから、置きたい場所をタップ。楽器は実寸（cm）です。</li>
         <li><b>並べ直しても、手で動かした所は残る</b>：パートごとまとめて動かした所（ホルンを右へ、など）や、マリンバと奏者を動かした所は、▲▼で人数を変えて並べ直したあとも同じだけずらします（⚠ が増える所はずらしません）。ホール・編成の種類・並び方を変えたときは、はじめから並べます。</li>
         <li><b>✨ きれいに整える</b>：ざっくり置いたあと押すと、列を自動で見つけて<b>扇形（または横一列）・等間隔・指揮者向き</b>にそろえます。かんたん編成・ひな形で作った図では、ずれた人を<b>自動の並べ方の席</b>へ戻します（パートごと動かした所はその場所のまま形を整え、1m以上動かした人はそのまま）。手で作った図では、いくつかの整え方を試して ⚠ がいちばん少ないものを使います。<b>人を選んでから押すと、選んだ人だけ</b>を整えます（自動で並べた図なら選んだ人を席に戻し、手で作った図なら選んだ人を1列にそろえます。ほかの人は動かしません）。打楽器・ピアノなど楽器についている人は、楽器のそばのままです。</li>

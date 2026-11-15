@@ -170,6 +170,74 @@ const URL = process.argv[2] || 'http://localhost:8765/index.html';
   });
   check(moved < 60, `左右に分かれた列（2人で1本の組あり）を整えても、真ん中へ集めない（いちばん動いた人 ${Math.round(moved)}cm）`);
 
+  // 9) 🎵 パート：1人を選んで押すと、同じパートの人をまとめて選ぶ
+  await fresh();
+  await ens('band');
+  const part = await p.evaluate(() => {
+    const d = SS.state.doc, q = d.items.find(i => i.label === 'Cl3');
+    SS.state.sel = new Set([q.id]); SS.state.selAnchor = q.id;
+    document.querySelector('[data-ctx="part"]').click();
+    const sel = [...SS.state.sel].map(id => d.items.find(i => i.id === id));
+    return { n: sel.length, all: d.items.filter(i => i.label === 'Cl3').length, same: sel.every(i => i.label === 'Cl3') };
+  });
+  check(part.same && part.n === part.all && part.n >= 2, `🎵 パート：Cl3 の ${part.n}人を選ぶ`);
+
+  // 10) 四角く囲むと、奏者と楽器だけ（指揮台・ひな壇は選ばない）
+  const pick = await p.evaluate(() => {
+    const d = SS.state.doc, pod = d.items.find(i => i.type === 'podium');
+    SS.state.sel.clear();
+    return { pod: { x: pod.x, y: pod.y } };
+  });
+  // 舞台の座標（cm）→ 画面の位置
+  const toScreen = (x, y) => p.evaluate(([x, y]) => { const el = document.querySelector('.item'); const pt = el.ownerSVGElement.createSVGPoint(); pt.x = x; pt.y = y; const q = pt.matrixTransform(el.getScreenCTM()); return { x: q.x, y: q.y }; }, [x, y]);
+  const s0 = await toScreen(pick.pod.x - 450, pick.pod.y - 450), s1 = await toScreen(pick.pod.x + 450, pick.pod.y + 80);
+  await p.mouse.move(s0.x, s0.y); await p.mouse.down(); await p.mouse.move((s0.x + s1.x) / 2, (s0.y + s1.y) / 2, { steps: 4 }); await p.mouse.move(s1.x, s1.y, { steps: 4 }); await p.mouse.up();
+  await p.waitForTimeout(200);
+  const inBox = await p.evaluate(([a, b]) => { const pod = SS.state.doc.items.find(i => i.type === 'podium'); return pod.x > a.x && pod.x < b.x && pod.y > a.y && pod.y < b.y; }, [{ x: pick.pod.x - 450, y: pick.pod.y - 450 }, { x: pick.pod.x + 450, y: pick.pod.y + 80 }]);
+  const kinds = await p.evaluate(() => [...SS.state.sel].map(id => SS.state.doc.items.find(i => i.id === id).type));
+  check(inBox && kinds.includes('player') && !kinds.some(k => ['podium', 'hina', 'text'].includes(k)), `囲んで選ぶと、奏者と楽器だけ（${kinds.length}個・指揮台やひな壇は入らない）`);
+
+  // 11) 奏者を、ほかの奏者の席へ動かすと入れ替わる（Alt を押しながらだと入れ替えない）
+  await fresh();
+  await ens('band');
+  const [ia, ib] = await p.evaluate(() => { const d = SS.state.doc; return [d.items.find(i => i.label === 'Fl').id, d.items.find(i => i.label === 'Ob').id]; });
+  const posOf = id => p.evaluate(id => { const q = SS.state.doc.items.find(i => i.id === id); return { x: q.x, y: q.y, label: q.label }; }, id);
+  const A0 = await posOf(ia), B0 = await posOf(ib);
+  const dragTo = async (from, to, alt) => {
+    const pa = await box(from), pb = await box(to);
+    if (alt) await p.keyboard.down('Alt');
+    await p.mouse.move(pa.x, pa.y); await p.mouse.down(); await p.mouse.move(pa.x + 8, pa.y + 8, { steps: 3 }); await p.mouse.move(pb.x, pb.y, { steps: 10 }); await p.mouse.up();
+    if (alt) await p.keyboard.up('Alt');
+    await p.waitForTimeout(400);
+  };
+  await dragTo(ia, ib);
+  const A1 = await posOf(ia), B1 = await posOf(ib);
+  check(Math.hypot(A1.x - B0.x, A1.y - B0.y) < 1 && Math.hypot(B1.x - A0.x, B1.y - A0.y) < 1, `Fl を Ob の席へ動かすと、2人の席が入れ替わる（${(await toastText()).replace(' 元に戻す', '')}）`);
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(300);
+  const A2 = await posOf(ia), B2 = await posOf(ib);
+  check(Math.hypot(A2.x - A0.x, A2.y - A0.y) < 1 && Math.hypot(B2.x - B0.x, B2.y - B0.y) < 1, '「戻す」で入れ替える前に戻る');
+  await dragTo(ia, ib, true);
+  const B3 = await posOf(ib);
+  check(Math.hypot(B3.x - B0.x, B3.y - B0.y) < 1, 'Alt を押しながらだと入れ替えない（相手は動かない）');
+
+  // 12) かなり崩した図でも、整えると ⚠ が崩す前より増えない
+  for (const e of ['band', 'choir', 'orch']) {
+    await fresh();
+    await ens(e);
+    const r = await p.evaluate(() => {
+      const d = SS.state.doc;
+      d.items.forEach(it => { delete it.auto; delete it.ax; delete it.ay; }); delete d.ensemble;
+      const warn = () => SS.checks(d).reduce((a, w) => a + (w.spots ? w.spots.length : 1), 0);
+      let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1;
+      d.items.filter(i => i.type === 'player').forEach(it => { it.x += rnd() * 60; it.y += rnd() * 60; });
+      const w1 = warn();
+      const t0 = performance.now();
+      document.getElementById('btnTidy').click();
+      return { w1, w2: warn(), ms: Math.round(performance.now() - t0) };
+    });
+    check(r.w2 < r.w1, `${e}：大きく崩した図（⚠ ${r.w1}件）を整えると減る（${r.w2}件・${r.ms}ms）`);
+  }
+
   check(errs.length === 0, '画面にエラーが出ない' + (errs.length ? '：' + errs.join(' / ') : ''));
   await b.close();
   console.log(ng ? `NG が ${ng} 件あります` : 'すべて OK');

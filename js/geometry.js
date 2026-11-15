@@ -210,7 +210,7 @@ window.SS = window.SS || {};
     }
     const d1 = G.arcShift(opt.curve);
     // oneRow：選んだ人たちを1列とみなす（同じ所に前後2人いるときだけ分ける）
-    const rows = opt.oneRow ? G.splitStacked([items.slice()], it => G.polar(it, c).r, arcS(c), opt.minGap) : G.arcRowsSplit(items, c, opt.minGap);
+    const rows = opt.oneRow ? G.splitStacked([items.slice()], it => G.polar(it, c).r, arcS(c), opt.minGap) : opt.noSplit ? G.arcRows(items, c) : G.arcRowsSplit(items, c, opt.minGap);
     // それぞれの列の半径 R と、弧に沿った位置 s
     const info = rows.map(row => {
       const R = Math.max(40, mean(row.map(it => G.polar(it, c).r)));
@@ -252,7 +252,7 @@ window.SS = window.SS || {};
   // 横一列にそろえる
   G.tidyLine = function (items, c, opt) {
     opt = Object.assign({ symmetric: true, evenRows: true, minGap: 62 }, opt);
-    const rows = opt.oneRow ? G.splitStacked([items.slice()], it => -it.y, it => it.x, opt.minGap) : G.lineRowsSplit(items, opt.minGap);
+    const rows = opt.oneRow ? G.splitStacked([items.slice()], it => -it.y, it => it.x, opt.minGap) : opt.noSplit ? G.lineRows(items) : G.lineRowsSplit(items, opt.minGap);
     let ys = rows.map(row => -mean(row.map(it => it.y)));
     if (opt.evenRows) ys = evenRadii(ys);
     rows.forEach((row, ri) => {
