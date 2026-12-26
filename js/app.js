@@ -4874,10 +4874,12 @@
     openModal(`
       <h2>📝 下絵の用紙に書き込んで出す</h2>
       <p class="hint">読み込んだ用紙（下絵）の範囲だけを、紙いっぱいに出します。人は◯（いす）と×（譜面台）、楽器は白黒の形、文字はそのまま。縮尺・題名・情報欄は入れません。</p>
+      <label class="field">ピアノ椅子の印（${SS.esc((doc().contest.benchParts || SS.benchParts || []).join('・') || 'ピアノ')}）<select id="formPfMark">${[['', '◯ ふつうの椅子と同じ'], ['◎', '◎ 背つき'], ['●', '● 背つき（持ち込み）'], ['◇', '◇ 背なし'], ['◆', '◆ 背なし（持ち込み）']].map(([v, t]) => `<option value="${v}"${(doc().contest.pfMark || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <div class="row" style="gap:8px;margin-top:12px"><button class="btn primary" id="formPdf">📄 PDFを作る（A4）</button><button class="btn" id="formPng">🖼 PNG画像</button></div>
     `);
     const name = SS.render.safeName(doc().title || '配置図');
-    const make = () => SS.render.formSheet(doc(), opts());
+    $('formPfMark').onchange = () => { doc().contest.pfMark = $('formPfMark').value; save(); };
+    const make = () => SS.render.formSheet(doc(), Object.assign(opts(), { pfMark: doc().contest.pfMark || '', pfDot: false }));
     $('formPdf').onclick = () => {
       const f = make(); if (!f) return toast('下絵がありません');
       SS.render.svgToPdf(f.svg, f.landscape ? 297 : 210, f.landscape ? 210 : 297).then(b => SS.render.download(b, name + '.pdf'), e => toast(e.message));

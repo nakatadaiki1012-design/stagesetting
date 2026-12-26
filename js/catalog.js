@@ -101,6 +101,7 @@ window.SS = window.SS || {};
     shime:   { name: '締太鼓', cat: '打楽器', w: 45, h: 45, shape: 'drumhead', fill: '#f1e4cf', label: '締', note: '台つきの目安' },
     hihat:   { name: 'ハイハット', cat: '打楽器', w: 40, h: 40, shape: 'cym', fill: '#e8cf6a', label: 'HH', note: '14インチ' },
     bongo:   { name: 'ボンゴ', cat: '打楽器', w: 50, h: 32, shape: 'bongo', fill: '#f1e4cf', label: 'Bongo', note: 'スタンドつきの目安（大小2つ）' },
+    ctom2:   { name: 'コンサートトム（2個）', cat: '打楽器', w: 72, h: 50, n: 2, shape: 'toms', fill: '#f4f4f4', label: 'Tom', note: '2個をスタンドに並べた目安（奏者から見て左が大きい）' },
     ctom:    { name: 'コンサートトム（4個）', cat: '打楽器', w: 130, h: 55, shape: 'toms', fill: '#f4f4f4', label: 'Tom', note: '10・12・13・14インチの4個をスタンドに並べた目安（奏者から見て左ほど大きい）' },
 
     piano:   { name: 'グランドピアノ(中型)', cat: '鍵盤など', w: 149, h: 186, shape: 'piano', fill: '#2d2d2d', label: 'Pf', note: '間口149×奥行186cm（C3X）' },
@@ -351,7 +352,7 @@ window.SS = window.SS || {};
         case 'toms': {
           // 上から見たコンサートトム（奏者は -y の側＝うしろ。太鼓は奏者の前に、ゆるい弧で横に並ぶ）
           // 奏者から見て左（+x）ほど大きい（低い）太鼓。数は it.n（はじめ 4）
-          const n = Math.max(1, Math.min(8, Math.round(it.n || 4)));
+          const n = Math.max(1, Math.min(8, Math.round(it.n || (SS.CATALOG[it.type] || {}).n || 4)));
           body += `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="10" fill="none" stroke="#9aa3ae" stroke-dasharray="5 5"/>`;
           const gap = 2, rr = [];
           for (let i = 0; i < n; i++) rr.push(1 + (0.45 * i) / Math.max(1, n - 1)); // 小さい順に 1〜1.45 倍

@@ -773,7 +773,7 @@ window.SS = window.SS || {};
   R.MONO_CSS = `.mono [fill]:not([fill="none"]):not([fill="transparent"]):not(text):not(image){fill:#fff !important}
 .mono [stroke]:not([stroke="none"]):not([stroke="transparent"]):not(text){stroke:#000 !important}
 .mono text{fill:#000 !important}.mono text[stroke]{stroke:#fff !important}
-.mono .grid path{stroke:#b0b0b0 !important}.mono circle.pf-dot.pf-dot.pf-dot.pf-dot{fill:#000 !important}.mono text.on-dot.on-dot{fill:#fff !important}.mono g.hina-legs.hina-legs[fill]:not([fill="none"]){fill:#000 !important}.mono .item-hina rect:first-child{fill:#fff !important}`;
+.mono .grid path{stroke:#b0b0b0 !important}.mono circle.pf-dot.pf-dot.pf-dot.pf-dot,.mono path.pf-dot.pf-dot.pf-dot.pf-dot{fill:#000 !important}.mono text.on-dot.on-dot{fill:#fff !important}.mono g.hina-legs.hina-legs[fill]:not([fill="none"]){fill:#000 !important}.mono .item-hina rect:first-child{fill:#fff !important}`;
 
   const MM_TEXT = 2.8; // 寸法などの文字の大きさ（紙の上の mm）
   // 紙の上で見た目の文字の大きさを一定にするための k（dimsSVG・marksSVG 用）。f = 1cm が紙の上で何 mm か
@@ -863,8 +863,16 @@ window.SS = window.SS || {};
     let body = '';
     // ピアノ椅子は●（黒丸）にもできる（opts.pfDot）
     const dot = it => opts && opts.pfDot && SS.isBench(it);
+    // 用紙の記号でピアノ椅子を描く（opts.pfMark：◎ 背つき・● 持ち込み背つき・◇ 背なし・◆ 持ち込み背なし）
+    const mark = it => (opts && opts.pfMark && SS.isBench(it) && ['◎', '●', '◇', '◆'].includes(opts.pfMark)) ? opts.pfMark : '';
     ps.forEach(it => {
-      const kind = SS.instrumentKind(it.label);
+      const kind = SS.instrumentKind(it.label), mk = mark(it);
+      if (mk) {
+        const x = it.x.toFixed(1), y = it.y.toFixed(1), fill = mk === '●' || mk === '◆' ? '#111' : '#fff';
+        if (mk === '◎' || mk === '●') body += `<circle${fill === '#111' ? ' class="pf-dot"' : ''} cx="${x}" cy="${y}" r="${SEAT_R}" fill="${fill}" stroke="#111" stroke-width="2.6"/>` + (mk === '◎' ? `<circle cx="${x}" cy="${y}" r="${SEAT_R + 5}" fill="none" stroke="#111" stroke-width="2.2"/>` : '');
+        else { const r = SEAT_R + 7; body += `<path${fill === '#111' ? ' class="pf-dot"' : ''} d="M${x} ${(it.y - r).toFixed(1)}L${(it.x + r).toFixed(1)} ${y}L${x} ${(it.y + r).toFixed(1)}L${(it.x - r).toFixed(1)} ${y}Z" fill="${fill}" stroke="#111" stroke-width="2.6"/>`; }
+        return;
+      }
       body += `<circle${dot(it) ? ' class="pf-dot"' : ''} cx="${it.x.toFixed(1)}" cy="${it.y.toFixed(1)}" r="${SEAT_R}" fill="${dot(it) ? '#111' : '#fff'}" stroke="#111" stroke-width="2.6"${kind === 'perc' || kind === 'bass' ? ' stroke-dasharray="6 4"' : ''}/>`;
     });
     xs.forEach(p => { body += `<path transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${p.rot.toFixed(1)})" d="M-11 -11L11 11M11 -11L-11 11" stroke="#111" stroke-width="3.4" stroke-linecap="round" fill="none"/>`; });
@@ -877,7 +885,8 @@ window.SS = window.SS || {};
         let t = lab, fs = fit(t);
         if (fs < 10.5) { const ab = R.shortPart(lab); if (ab !== lab) { t = ab; fs = fit(t); } }
         fs = Math.max(7, fs);
-        text += `<text${dot(it) ? ' class="on-dot"' : ''} x="${it.x.toFixed(1)}" y="${it.y.toFixed(1)}" dy="0.36em" text-anchor="middle" font-size="${fs.toFixed(1)}" font-weight="700" fill="${dot(it) ? '#fff' : '#111'}">${SS.esc(t)}</text>`;
+        const inv = mark(it) ? (mark(it) === '●' || mark(it) === '◆') : dot(it);
+        text += `<text${inv ? ' class="on-dot"' : ''} x="${it.x.toFixed(1)}" y="${it.y.toFixed(1)}" dy="0.36em" text-anchor="middle" font-size="${fs.toFixed(1)}" font-weight="700" fill="${inv ? '#fff' : '#111'}">${SS.esc(t)}</text>`;
       }
       // 首席の★（◯の右上）
       if (it.lead && showLeads) text += `<text x="${(it.x + SEAT_R * 0.62).toFixed(1)}" y="${(it.y - SEAT_R * 0.95).toFixed(1)}" dy="0.35em" font-size="14" font-weight="700" fill="#111" stroke="#fff" stroke-width="3" paint-order="stroke">${SS.leadMark(it)}</text>`;
