@@ -805,7 +805,7 @@ window.SS = window.SS || {};
   // 出すのは、舞台の形・ひな壇の段・椅子◯・譜面台×・パート名・打楽器などの楽器・指揮台・客席の向きだけ。
   // 寸法・センター線・平台の継ぎ目・上手下手・マイクなどは出さない
   const CONTEST_KEEP = new Set(['podium', 'hina', ...SS.RISERS, 'piano', 'pianoFull', 'upright', 'keyboard', 'harp']);
-  R.contestKeeps = it => it.type === 'player' || CONTEST_KEEP.has(it.type) || ((SS.CATALOG[it.type] || {}).cat === '打楽器') || it.type === 'timp';
+  R.contestKeeps = it => it.type === 'player' || it.type === 'stand' || CONTEST_KEEP.has(it.type) || ((SS.CATALOG[it.type] || {}).cat === '打楽器') || it.type === 'timp';
   const SEAT_R = 20, X_R = 14;
   // 部品の外形を多角形（図の座標）で
   const polyOf = it => {
@@ -830,11 +830,12 @@ window.SS = window.SS || {};
     const noStand = it => !SS.hasStand(it);
     const fwd = it => { const a = ((it.rot || 0) * Math.PI) / 180; return [-Math.sin(a), Math.cos(a)]; };
     // じゃまになる物：椅子の◯、楽器（打楽器・ピアノなど）、指揮台
-    const things = doc.items.filter(it => it.type !== 'player' && !SS.isPlatform(it)).map(polyOf);
+    const things = doc.items.filter(it => it.type !== 'player' && it.type !== 'stand' && !SS.isPlatform(it)).map(polyOf);
     const inThing = (x, y, r) => things.some(pg => inPolyW(x, y, pg) || pg.some(([px, py]) => Math.hypot(px - x, py - y) < r));
     const lines = doc.items.filter(SS.isPlatform).map(polyOf);
     // 1) 譜面台の×：その人の◯の前（指揮者側）に、◯から少し離して。となりの◯・×と重ならない所
-    const xs = [];
+    // 単品で置いた譜面台も×（置いた場所・向きのまま）
+    const xs = doc.items.filter(it => it.type === 'stand').map(it => ({ x: it.x, y: it.y, rot: it.rot || 0 }));
     const pairs = SS.standPairs ? SS.standPairs(doc.items) : new Map();
     const done = new Set();
     const seatHit = (x, y, r, skip) => ps.some(q => !skip.includes(q) && Math.hypot(q.x - x, q.y - y) < SEAT_R + r + 3);
@@ -940,7 +941,7 @@ window.SS = window.SS || {};
     const d2 = Object.assign({}, doc, { items: doc.items.filter(R.contestKeeps) });
     const o = Object.assign({}, opts, { contestSheet: true, contest: true, mono: true, figure: false, colorBy: false, hinaDetail: false, showNumbers: false });
     let s = R.stageSVG(d2, 0);
-    const others = Object.assign({}, d2, { items: d2.items.filter(it => it.type !== 'player') });
+    const others = Object.assign({}, d2, { items: d2.items.filter(it => it.type !== 'player' && it.type !== 'stand') });
     s += R.itemsSVG(others, o, null, false);
     s += R.contestPlayersSVG(d2, opts);
     s += R.contestMarksSVG(d2, k);
@@ -1230,7 +1231,7 @@ window.SS = window.SS || {};
     const d2 = Object.assign({}, doc, { items: doc.items.filter(it => R.contestKeeps(it) || it.type === 'text') });
     const o = Object.assign({}, opts, { contestSheet: true, contest: true, mono: true, figure: false, colorBy: false, hinaDetail: false, showNumbers: false });
     let s = R.underlaySVG(Object.assign({}, u, { opacity: 1 }), { id: 'form' });
-    s += '<g class="mono">' + R.itemsSVG(Object.assign({}, d2, { items: d2.items.filter(it => it.type !== 'player') }), o, null, false) + R.contestPlayersSVG(d2, opts || {}) + '</g>';
+    s += '<g class="mono">' + R.itemsSVG(Object.assign({}, d2, { items: d2.items.filter(it => it.type !== 'player' && it.type !== 'stand') }), o, null, false) + R.contestPlayersSVG(d2, opts || {}) + '</g>';
     const pw = pxW || 3508, ph = Math.round((pw * H) / W);
     const font = "'Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans JP','Yu Gothic',Meiryo,sans-serif";
     return {
