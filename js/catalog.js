@@ -90,6 +90,8 @@ window.SS = window.SS || {};
     xylo:    { name: 'シロフォン', cat: '打楽器', w: 165, h: 85, shape: 'keys', fill: '#c9a06e', label: 'Xylo', note: '3.5oct 目安' },
     vib:     { name: 'ヴィブラフォン', cat: '打楽器', w: 143, h: 82, shape: 'keys', fill: '#c9ced6', label: 'Vib', note: '1430×820mm（YV-3710）' },
     glock:   { name: 'グロッケン', cat: '打楽器', w: 106, h: 56, shape: 'keys', fill: '#c9ced6', label: 'Glk', note: '1060×560mm（YG-2500）' },
+    wchime:  { name: 'ウインドチャイム（スタンド）', cat: '打楽器', w: 60, h: 24, shape: 'rect', fill: '#f4f4f4', label: 'W.Chime', note: 'スタンドに吊るした目安' },
+    wblock:  { name: 'ウッドブロック（スタンド）', cat: '打楽器', w: 30, h: 26, shape: 'rect', fill: '#f4f4f4', label: 'W.B.', note: 'スタンドに付けた目安' },
     chimes:  { name: 'チャイム', cat: '打楽器', w: 150, h: 60, shape: 'chimes', fill: '#c9ced6', label: 'Chime', note: '1.5oct 目安' },
     bd:      { name: '大太鼓', cat: '打楽器', w: 50, h: 100, shape: 'bd', fill: '#e6e6e6', label: 'B.D.', note: '36"×16"＋スタンド（奏者から見て縦長：胴の直径が前後、ヘッドは左右を向く）' },
     sd:      { name: '小太鼓', cat: '打楽器', w: 36, h: 36, shape: 'drumhead', fill: '#f4f4f4', label: 'S.D.', note: '14インチ' },
