@@ -827,6 +827,8 @@ window.SS = window.SS || {};
   R.contestPlayersSVG = function (doc, opts) {
     // ◯×の大きさ（opts.seatScale：1 がふつう。下絵の用紙の縮尺が小さいとき大きくする）
     const sc = Math.max(0.6, Math.min(3, +(opts && opts.seatScale) || 1));
+    // パート名の大きさ（opts.labelScale：1 がふつう。大きくすると、長い名前は◯から少しはみ出してもよい）
+    const ls = Math.max(0.8, Math.min(2, +(opts && opts.labelScale) || 1));
     const SEAT_R = 20 * sc, X_R = 14 * sc, XS = 11 * sc, SW = 2.6 * Math.sqrt(sc), XW = 3.4 * Math.sqrt(sc);
     const showLeads = !opts || opts.showLeads !== false;
     const ps = doc.items.filter(it => it.type === 'player');
@@ -884,7 +886,7 @@ window.SS = window.SS || {};
     ps.forEach(it => {
       const lab = (it.label || '').trim();
       if (lab) {
-        const fit = t => Math.min(17 * sc, (SEAT_R * 2 - 6 * sc) / SS.labelWidth(t));
+        const fit = t => Math.min(17 * sc * ls, ((SEAT_R * 2 - 6 * sc) * Math.min(ls, 1.1)) / SS.labelWidth(t));
         let t = lab, fs = fit(t);
         if (fs < 10.5 * sc) { const ab = R.shortPart(lab); if (ab !== lab) { t = ab; fs = fit(t); } }
         fs = Math.max(7 * sc, fs);
