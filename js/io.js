@@ -878,7 +878,7 @@ window.SS = window.SS || {};
         else { const r = SEAT_R + 7; body += `<path${fill === '#111' ? ' class="pf-dot"' : ''} d="M${x} ${(it.y - r).toFixed(1)}L${(it.x + r).toFixed(1)} ${y}L${x} ${(it.y + r).toFixed(1)}L${(it.x - r).toFixed(1)} ${y}Z" fill="${fill}" stroke="#111" stroke-width="${SW.toFixed(2)}"/>`; }
         return;
       }
-      body += `<circle${dot(it) ? ' class="pf-dot"' : ''} cx="${it.x.toFixed(1)}" cy="${it.y.toFixed(1)}" r="${SEAT_R}" fill="${dot(it) ? '#111' : '#fff'}" stroke="#111" stroke-width="${SW.toFixed(2)}"${kind === 'perc' || kind === 'bass' ? ' stroke-dasharray="${(6 * sc).toFixed(1)} ${(4 * sc).toFixed(1)}"' : ''}/>`;
+      body += `<circle${dot(it) ? ' class="pf-dot"' : ''} cx="${it.x.toFixed(1)}" cy="${it.y.toFixed(1)}" r="${SEAT_R}" fill="${dot(it) ? '#111' : '#fff'}" stroke="#111" stroke-width="${SW.toFixed(2)}"${kind === 'perc' || kind === 'bass' ? ` stroke-dasharray="${(7 * sc).toFixed(1)} ${(5 * sc).toFixed(1)}"` : ''}/>`;
     });
     xs.forEach(p => { body += `<path transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${p.rot.toFixed(1)})" d="M${-XS} ${-XS}L${XS} ${XS}M${XS} ${-XS}L${-XS} ${XS}" stroke="#111" stroke-width="${XW.toFixed(2)}" stroke-linecap="round" fill="none"/>`; });
     // 2) パート名：どの◯の名前か迷わないよう、いつも◯の中に。入りきらないときは字を小さく、それでも入らなければ略して（例：Trombone → Tb）
