@@ -100,8 +100,8 @@ window.SS = window.SS || {};
     wadaiko: { name: '和太鼓（長胴・台つき）', cat: '打楽器', w: 80, h: 80, shape: 'drumhead', fill: '#e8d2b0', label: '和太鼓', note: '1.6尺の長胴太鼓を台に載せた目安' },
     shime:   { name: '締太鼓', cat: '打楽器', w: 45, h: 45, shape: 'drumhead', fill: '#f1e4cf', label: '締', note: '台つきの目安' },
     hihat:   { name: 'ハイハット', cat: '打楽器', w: 40, h: 40, shape: 'cym', fill: '#e8cf6a', label: 'HH', note: '14インチ' },
-    bongo:   { name: 'ボンゴ', cat: '打楽器', w: 50, h: 32, shape: 'rect', fill: '#f1e4cf', label: 'Bongo', note: 'スタンドつきの目安' },
-    ctom:    { name: 'コンサートトム（4個）', cat: '打楽器', w: 110, h: 60, shape: 'rect', fill: '#f4f4f4', label: 'Tom', note: '4個をスタンドに並べた目安' },
+    bongo:   { name: 'ボンゴ', cat: '打楽器', w: 50, h: 32, shape: 'bongo', fill: '#f1e4cf', label: 'Bongo', note: 'スタンドつきの目安（大小2つ）' },
+    ctom:    { name: 'コンサートトム（4個）', cat: '打楽器', w: 130, h: 55, shape: 'toms', fill: '#f4f4f4', label: 'Tom', note: '10・12・13・14インチの4個をスタンドに並べた目安（奏者から見て左ほど大きい）' },
 
     piano:   { name: 'グランドピアノ(中型)', cat: '鍵盤など', w: 149, h: 186, shape: 'piano', fill: '#2d2d2d', label: 'Pf', note: '間口149×奥行186cm（C3X）' },
     pianoFull:{ name: 'グランドピアノ(フルコン)', cat: '鍵盤など', w: 160, h: 275, shape: 'piano', fill: '#2d2d2d', label: 'Pf', note: '奥行275cm（CFX）' },
@@ -348,6 +348,32 @@ window.SS = window.SS || {};
         case 'drumhead':
           body += `<circle r="${w / 2}" fill="#9aa3ae" stroke="#39414d" stroke-width="2"/><circle r="${w / 2 - 3}" fill="${fill}"/>`;
           break;
+        case 'toms': {
+          // 上から見たコンサートトム（奏者は -y の側＝うしろ。太鼓は奏者の前に、ゆるい弧で横に並ぶ）
+          // 奏者から見て左（+x）ほど大きい（低い）太鼓。数は it.n（はじめ 4）
+          const n = Math.max(1, Math.min(8, Math.round(it.n || 4)));
+          body += `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="10" fill="none" stroke="#9aa3ae" stroke-dasharray="5 5"/>`;
+          const gap = 2, rr = [];
+          for (let i = 0; i < n; i++) rr.push(1 + (0.45 * i) / Math.max(1, n - 1)); // 小さい順に 1〜1.45 倍
+          const sum2 = rr.reduce((a, v) => a + 2 * v, 0);
+          const k = Math.min((w - 6 - gap * (n - 1)) / sum2, (h - 6) / (2 * rr[n - 1]));
+          let x = -w / 2 + 3 + (w - 6 - sum2 * k - gap * (n - 1)) / 2;
+          rr.forEach((v, i) => {
+            const r = v * k, cx = x + r, t = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
+            const cy = Math.min(h / 2 - r - 3, (h / 2 - rr[n - 1] * k - 3) * 0.6 * (1 - t * t)) - (h / 2 - rr[n - 1] * k - 3) * 0.3;
+            body += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="#9aa3ae" stroke="#39414d" stroke-width="2"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r - 2.5).toFixed(1)}" fill="${fill}"/>`;
+            x += 2 * r + gap;
+          });
+          break;
+        }
+        case 'bongo': {
+          // ボンゴ：大小2つの太鼓をつないだ形（奏者から見て左が大きい）
+          const r1 = Math.min(h / 2 - 1, w * 0.26), r2 = r1 * 0.82;
+          body += `<rect x="${-w * 0.12}" y="${-3}" width="${w * 0.24}" height="6" fill="#8a6d3b"/>`;
+          body += `<circle cx="${(w / 2 - r2 - 1).toFixed(1)}" cy="0" r="${r1.toFixed(1)}" fill="#9aa3ae" stroke="#39414d" stroke-width="2"/><circle cx="${(w / 2 - r2 - 1).toFixed(1)}" cy="0" r="${(r1 - 2.5).toFixed(1)}" fill="${fill}"/>`;
+          body += `<circle cx="${(-w / 2 + r2 + 1).toFixed(1)}" cy="0" r="${r2.toFixed(1)}" fill="#9aa3ae" stroke="#39414d" stroke-width="2"/><circle cx="${(-w / 2 + r2 + 1).toFixed(1)}" cy="0" r="${(r2 - 2.5).toFixed(1)}" fill="${fill}"/>`;
+          break;
+        }
         case 'cym':
           body += `<circle r="${w / 2}" fill="${fill}" stroke="#9a7a22" stroke-width="1.5"/><circle r="${w / 8}" fill="#c9a83a"/>`;
           break;
