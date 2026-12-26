@@ -1221,6 +1221,24 @@ window.SS = window.SS || {};
     push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
     return new Blob(parts, { type: 'application/pdf' });
   };
+  // 下絵の用紙そのまま（大会の提出用紙のスキャンなど）：下絵の範囲だけを紙いっぱいに、その上に白黒の◯×・楽器・文字を書き込む
+  // 縮尺や枠・題名は入れない（用紙の絵は実寸でないことが多いため）
+  R.formSheet = function (doc, opts, pxW) {
+    const u = doc.underlay;
+    if (!u || !u.src) return null;
+    const b = R.underlayBounds(u), W = b.x1 - b.x0, H = b.y1 - b.y0;
+    const d2 = Object.assign({}, doc, { items: doc.items.filter(it => R.contestKeeps(it) || it.type === 'text') });
+    const o = Object.assign({}, opts, { contestSheet: true, contest: true, mono: true, figure: false, colorBy: false, hinaDetail: false, showNumbers: false });
+    let s = R.underlaySVG(Object.assign({}, u, { opacity: 1 }), { id: 'form' });
+    s += '<g class="mono">' + R.itemsSVG(Object.assign({}, d2, { items: d2.items.filter(it => it.type !== 'player') }), o, null, false) + R.contestPlayersSVG(d2, opts || {}) + '</g>';
+    const pw = pxW || 3508, ph = Math.round((pw * H) / W);
+    const font = "'Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans JP','Yu Gothic',Meiryo,sans-serif";
+    return {
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${pw}" height="${ph}" viewBox="${b.x0} ${b.y0} ${W} ${H}" font-family="${font}"><style>${R.MONO_CSS}</style><rect x="${b.x0}" y="${b.y0}" width="${W}" height="${H}" fill="#fff"/>${s}</svg>`,
+      landscape: W >= H,
+    };
+  };
+
   R.svgToPdf = function (svg, pageWmm, pageHmm) {
     return new Promise((resolve, reject) => {
       const img = new Image();

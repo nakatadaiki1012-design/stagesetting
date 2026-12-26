@@ -4666,6 +4666,7 @@
     openModal(`
       <h2>書き出す</h2>
       <button class="btn primary out-contest" id="outContest"><span>🎺</span><b>コンクール提出用（白黒◯×）</b><small>A4・紙いっぱい。演奏会名・団体名・ひな壇ごとのいす・譜面台の数などを入れて、PDFかPNGをすぐ作れます</small></button>
+      ${doc().underlay ? `<button class="btn out-choice" id="outForm" style="width:100%;margin-top:10px"><span>📝</span><b>下絵の用紙に書き込んで出す</b><small>読み込んだ提出用紙（スキャン）などの上に、白黒の◯×・楽器・文字を書き込んだ形で、紙いっぱいに出します</small></button>` : ''}
       <p class="hint" style="margin:14px 0 6px">ほかの形で出す</p>
       <div class="out-choices">
         <button class="btn out-choice" id="outImage"><span>🖼</span><b>画像</b><small>PNG・SVG。LINEやメールで送る・資料に貼る</small></button>
@@ -4674,6 +4675,7 @@
       </div>
     `);
     $('outContest').onclick = openContest;
+    if ($('outForm')) $('outForm').onclick = openFormOut;
     $('outImage').onclick = () => openExport('image');
     $('outPdf').onclick = () => openExport('pdf');
     $('outPrint').onclick = openPrint;
@@ -4867,6 +4869,24 @@
     };
   }
 
+  // 下絵の用紙そのまま（提出用紙のスキャンなど）に書き込んで、PDF・PNG にする
+  function openFormOut() {
+    openModal(`
+      <h2>📝 下絵の用紙に書き込んで出す</h2>
+      <p class="hint">読み込んだ用紙（下絵）の範囲だけを、紙いっぱいに出します。人は◯（いす）と×（譜面台）、楽器は白黒の形、文字はそのまま。縮尺・題名・情報欄は入れません。</p>
+      <div class="row" style="gap:8px;margin-top:12px"><button class="btn primary" id="formPdf">📄 PDFを作る（A4）</button><button class="btn" id="formPng">🖼 PNG画像</button></div>
+    `);
+    const name = SS.render.safeName(doc().title || '配置図');
+    const make = () => SS.render.formSheet(doc(), opts());
+    $('formPdf').onclick = () => {
+      const f = make(); if (!f) return toast('下絵がありません');
+      SS.render.svgToPdf(f.svg, f.landscape ? 297 : 210, f.landscape ? 210 : 297).then(b => SS.render.download(b, name + '.pdf'), e => toast(e.message));
+    };
+    $('formPng').onclick = () => {
+      const f = make(); if (!f) return toast('下絵がありません');
+      SS.render.svgToPng(f.svg).then(b => SS.render.download(b, name + '.png'), e => toast(e.message));
+    };
+  }
   function openPrint() {
     openModal(`
       <h2>印刷</h2>
@@ -4983,6 +5003,7 @@
         <li><b>用意する物</b>：右の「編成表」に、奏者のいす・バス椅子・ティンパニ椅子・ピアノ椅子・譜面台・指揮台・平台・箱馬・上がり段・譜面灯の数（目安）が出ます。画像・PDF・印刷にも「必要ないす・譜面台などの数を入れる」で入れられます。</li>
         <li><b>★ パートのトップ（首席）</b>：奏者を選んで下の操作バーの <b>「★ 首席」</b> を押すと、★首席 → ★コンマス（ヴァイオリン1）→ なし と変わります。かんたん編成では、各パートで指揮者にいちばん近い席（コントラバスは前の方、ブラスバンドのソロ・コルネットは最前列の端）に自動で付きます。「設定」の「首席の★印を表示」で消せます。コンクール提出用の図には、「★を入れる」を選んだときだけ入ります。</li>
         <li><b>平台</b>：「部品」の「基本」に、平台 3×6尺・4×6尺・6×6尺・3×3尺・2×6尺と、正方形を斜め（45°）に置いたものがあります。置いた平台を選ぶと、高さと「◇ 斜めにする」を選べます。オーケストラ・弦楽の「かんたん編成」では、<b>「弦の後ろの奏者を平台に乗せる」</b>で、コントラバス（と各パートのいちばん後ろの列）を平台に乗せて並べられます。</li>
+        <li><b>📝 下絵の用紙に書き込んで出す</b>：大会の提出用紙をスキャンした画像を「舞台図（下絵）」として読み込んでおくと、「📤 書き出す」に出てきます。用紙の範囲だけを紙いっぱいに（A4）、その上に人の◯×・楽器・文字を白黒で書き込んだ PDF・PNG を作れます。用紙の絵が実寸でなくても、そのまま重ねて動かせます。</li>
         <li><b>🎺 コンクール提出用</b>：上の「📤 書き出す」→ いちばん上の <b>「🎺 コンクール提出用（白黒◯×）」</b> → 「PDFを作る」の3回で、A4・紙いっぱいの白黒の図ができます。入れるのは演奏会名（大会名）・団体名・メモ（部門・出演順など）。「図の下に入れる項目」で、ひな壇ごと・床の列ごと（床1列目・2列目…）と合計のいす・譜面台の数（自動で数えます）や、指揮者・出演順などを、書きかえ・足す・消す・入れる／入れないを選べます。ピアノ椅子は●（黒丸）にもでき、バスクラなど、ピアノ椅子にするパートも選べます（はじめはバスクラ。用意する物のピアノ椅子の数にも入ります）。パート名は◯の中に書き、図の下に記号の見方（◯＝いす・×＝譜面台・点線の◯＝立って演奏する人・★＝首席）を入れます。用紙の向き（横・縦）・編成表・記号の見方を入れるかは選べます。提出の書式は大会や支部の要項で違うことがあるので、要項を確かめてください。</li>
         <li><b>方眼</b>：「設定」で方眼を <b>1.82m（1間）</b> にできます。</li>
         <li><b>↶ 戻す</b>：200回まで戻せます。▲▼を続けて押したとき（1秒以内）は1回分にまとめます。</li>
