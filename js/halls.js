@@ -38,6 +38,11 @@ window.SS = window.SS || {};
     { pref: '神奈川', name: '神奈川県立音楽堂', fw: 19.4, bw: 19.4, d: 8.6, q: 'concert', note: 'コンサート専用。奥行7.4m（張り出し舞台使用時8.6m）', src: 'https://www.kanagawa-ongakudo.com/about' },
     { pref: '神奈川', name: 'やまと芸術文化ホール メインホール', fw: 18, d: 11, q: 'shell', note: '音響反射板使用時 最大間口18m・奥行11m（奥の幅は推定）', src: 'https://yamato-bunka.jp/hall/' },
     { pref: '神奈川', name: '鎌倉芸術館 大ホール', fw: 18, d: 13.5, q: 'shell', note: '音響反射板設置時 開口18m・奥行13.5m（鎌倉市の資料。奥の幅は推定）', src: 'https://www.city.kamakura.kanagawa.jp/b-shisetsu/documents/kamagei-gaibuhyoukakekka.pdf' },
+    // ハーモニーホール座間：反射板の内側（奥の幅11.7m・プロセニアムまで約9.3m）＋プロセニアムより前の前舞台（中央で約5.0m）。
+    //   高校吹奏楽祭の要項の配置図（ひな壇の幅10.8m を目盛りに）と、ホールの舞台図面から読み取った形。指揮台はプロセニアムの線の上
+    { pref: '神奈川', name: 'ハーモニーホール座間 大ホール', fw: 20.8, d: 14.3, shape: 'poly', q: 'plan', podiumGap: 5.0,
+      pts: [[4.55, 0], [16.25, 0], [19.5, 9.0], [19.3, 9.3], [20.8, 11.1], [20.15, 13.26], [17.5, 13.84], [10.4, 14.33], [3.3, 13.84], [0.65, 13.26], [0, 11.1], [1.5, 9.3], [1.3, 9.0]],
+      note: '反射板の内側（奥の幅11.7m・プロセニアムまで約9.3m）と前舞台（約5m）。要項の配置図とホールの舞台図面から読み取り。指揮台はプロセニアムの線の上' },
     { pref: '神奈川', name: '港南区民文化センター ひまわりの郷', fw: 12.8, bw: 12.8, d: 8.8, q: 'concert', note: 'シューボックス型', src: 'https://himawari-sato.com/facility/hall' },
     // ---------------- 東京都 ----------------
     { pref: '東京', name: '武蔵野市民文化会館 大ホール', fw: 20, bw: 13.5, d: 12.6, q: 'shell', note: '反響板寸法 前幅20m／後幅13.5m／奥行12.6m', src: 'https://www.musashino.or.jp/bunka/1002094/1002099.html' },
@@ -60,5 +65,14 @@ window.SS = window.SS || {};
     if (!o.bw) o.bw = r1(o.fw * 0.72);
     return o;
   });
+  // ホールの舞台（cm）。ひな形で使う（setHall と同じ形）
+  SS.hallStage = function (name) {
+    const h = SS.HALLS.find(x => x.name === name);
+    if (!h) return null;
+    const st = { shape: h.shape || 'shell', w: Math.round(h.fw * 100), bw: Math.round(h.bw * 100), d: Math.round(h.d * 100), hall: h.name };
+    if (h.pts) st.pts = h.pts.map(p => [Math.round(p[0] * 100), Math.round(p[1] * 100)]);
+    if (h.podiumGap != null) st.podiumGap = Math.round(h.podiumGap * 100);
+    return st;
+  };
   SS.HALL_Q = { plan: 'ホールの舞台図面から読み取った形', shell: '反射板寸法（公開値）', concert: 'コンサート形式（公開値）', est: '推定値・要確認', approx: '目安（公開寸法なし）・要確認' };
 })(window.SS);

@@ -404,6 +404,17 @@ window.SS = window.SS || {};
         ['Tp'],
       ],
     },
+    tier3: {
+      name: '3段のひな壇を使う（1段目：Hr・低音／2段目：Tb／3段目：Tp）',
+      noLowOuter: true,
+      rows: [
+        ['Picc', 'Fl', 'Ob', 'Es.Cl', 'Cl1'],
+        ['A.Sx', 'T.Sx', 'B.Sx', 'Fg', 'Cl2', 'Cl3', 'B.Cl'],
+        ['Hr', 'Euph', 'Tuba', 'St.B'],
+        ['Tb', 'B.Tb'],
+        ['Tp'],
+      ],
+    },
     tpShift: {
       name: '標準・トランペットをホルンの真後ろからずらす（2段目：Tb → Tp の順）',
       rows: [
@@ -1060,6 +1071,8 @@ window.SS = window.SS || {};
     }
     // 段の横幅（いちばん広い列に合わせ、平台の枚数単位）
     let W = upW(Math.max(364, ...rows.map(r => r.want), hasTopPerc ? percWidth(parts.top) + 40 : 0));
+    // 会場で幅が決まっているひな壇（H.fixW cm）：その幅のまま
+    if (H.fixW > 0) W = +H.fixW;
     let percD = 0, cx = stage.w / 2;
     for (let pass = 0; pass < 3; pass++) {
       if (hasTopPerc) {
@@ -1075,7 +1088,7 @@ window.SS = window.SS || {};
       if (floor && floor.timpTier) xl += 140;
       const Wmax = Math.max(pn.w * 2, Math.floor((xr - xl - 20) / pn.w) * pn.w);
       cx = Math.max(xl + 10 + Math.min(W, Wmax) / 2, Math.min(stage.w / 2, xr - 10 - Math.min(W, Wmax) / 2));
-      if (W <= Wmax) break;
+      if (W <= Wmax || H.fixW > 0) break;
       W = Wmax;
     }
     let yFront = yFront0;
@@ -1248,7 +1261,9 @@ window.SS = window.SS || {};
       const hasTimp = !!kl.timp;
       perc = percItems(hasTimp ? 4 : 0, kl.stations, rep('Perc', P).map((l, i) => (hasTimp && i === 0 ? 'Timp' : l)));
     }
-    const tp = tiersAndPerc(stage, c.y - maxR - tune.clear, rowSpecs, H, perc, place, { c, R: uShape ? maxR * 1.15 : maxR, yMax: c.y - 40 - (n.Pf ? 230 : 0) - (n.Hp ? 140 : 0), side: !n.Pf && !n.Hp, pts: items.slice() });
+    // ひな壇の場所が会場で決まっているとき（H.atBack）：いちばん上の段の奥が、奥の通路の前にくるように
+    const yTiers = H.atBack && rowSpecs.length ? backLimit(stage) + rowSpecs.reduce((a, r) => a + (r.need ? r.need(H.fixW > 0 ? +H.fixW : 2000) : r.depth), 0) : c.y - maxR - tune.clear;
+    const tp = tiersAndPerc(stage, yTiers, rowSpecs, H, perc, place, { c, R: uShape ? maxR * 1.15 : maxR, yMax: c.y - 40 - (n.Pf ? 230 : 0) - (n.Hp ? 140 : 0), side: !n.Pf && !n.Hp, pts: items.slice() });
     items.push(...tp.items);
     // 低音グループ：いちばん外側の床の弧の、さらに外側（上手側）に並べる
     if (lowLabels.length) {
@@ -1289,7 +1304,7 @@ window.SS = window.SS || {};
       const C = SS.CATALOG.piano;
       const [xl] = xRangeD(stage, yL - C.w / 2);
       const px = Math.max(xl + 80 + C.h / 2, xOut - C.h / 2);
-      items.push(...pianoAt(px, yL - C.w / 2));
+      items.push(...pianoAt(px, yL - C.w / 2).map(it => Object.assign(it, { pfSide: 1 })));
       yL -= C.w + 40;
     });
     rep('Hp', n.Hp).forEach(() => {
@@ -1298,7 +1313,18 @@ window.SS = window.SS || {};
       items.push({ type: 'harp', x: hx, y: yL - 50, rot: 90 }, { type: 'player', label: 'Hp', x: hx - 70, y: yL - 50, rot: -90 });
       yL -= 130;
     });
+    // ピアノを上手に（会場の決まりで上手のとき）：下手に置いたピアノと奏者を、指揮者の線で左右反対へ
+    if (st.pfSide === 'R') items.forEach(it => { if (it.pfSide) { it.x = 2 * c.x - it.x; it.rot = -(it.rot || 0); delete it.pfSide; } });
     const out = tp.tiers.concat(expandHornBox(items, c, 72));
+    // ひな壇を奥の壁ぎわ（奥の通路の前）に（会場でひな壇の場所が決まっているとき）：段と、段の上の人・物をいっしょに
+    if (H.atBack && tp.tiers.length) {
+      const top = Math.min(...tp.tiers.map(t => t.y - t.h / 2));
+      const dy = backLimit(stage) - top;
+      if (Math.abs(dy) > 1) {
+        const on = it => tp.tiers.some(t => Math.abs(it.x - t.x) <= t.w / 2 && Math.abs(it.y - t.y) <= t.h / 2);
+        out.filter(it => it.type === 'hina' || on(it)).forEach(it => { it.y += dy; });
+      }
+    }
     return { items: out, c, overlap: overlapCheck(tp, out), lowFallback: !!(st.lowOuter && lowFallback) };
   }
 
@@ -2280,7 +2306,7 @@ window.SS = window.SS || {};
       let s3 = s2;
       // 奥行が足りないときの詰めた並べ方：奥行121cmより深い段（段ごとの置き方もふくむ）は 4×6尺1枚に
       const deepT = id => { const t = SS.HINA_TYPES.find(x => x.id === id); return t && SS.hinaTypeDepth(t) > 121; };
-      if (tune.slim && s2.hina && ((SS.panelSize(s2.hina).d * (s2.hina.deep || 1)) > 121 || (s2.hina.types || []).some(deepT))) {
+      if (tune.slim && s2.hina && !(s2.hina.fixW > 0) && ((SS.panelSize(s2.hina).d * (s2.hina.deep || 1)) > 121 || (s2.hina.types || []).some(deepT))) {
         const types = (s2.hina.types || []).map(id => (deepT(id) ? '46h1' : id));
         const deepAll = (SS.panelSize(s2.hina).d * (s2.hina.deep || 1)) > 121;
         s3 = Object.assign({}, s2, { hina: Object.assign({}, s2.hina, deepAll ? { panel: '46', orient: 'h', deep: 1 } : {}, types.length ? { types } : {}) });

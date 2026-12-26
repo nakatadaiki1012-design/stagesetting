@@ -3707,6 +3707,7 @@
     const made = t.make();
     const keep = doc();
     S.doc = normalize({ title: keep.title, subtitle: keep.subtitle, stage: Object.assign({ shape: made.stage.shape || keep.stage.shape }, made.stage), items: made.items, options: keep.options, underlay: keep.underlay, ensemble: made.ensemble || null, info: keep.info, parts: keep.parts, partIdx: keep.partIdx, roster: keep.roster });
+    if (made.stage.hall) { S.doc.hall = made.stage.hall; delete S.doc.stage.hall; }
     if (S.doc.ensemble) S.doc.autoKey = autoKeyOf(S.doc, S.doc.ensemble);
     // 舞台奥の通路の幅は、設定した値のまま（ひな形は60cmで作ってあるので、違えば並べ直す）
     if (keep.stage.backAisle != null) {
@@ -5514,6 +5515,8 @@
       doc().stage.shape = h.shape || 'shell';
       if (h.pts) { doc().stage.pts = h.pts.map(p => [Math.round(p[0] * 100), Math.round(p[1] * 100)]); doc().stage.bw = Math.round(SS.render.backWidth(doc().stage)); } else delete doc().stage.pts;
       if (h.sag != null) doc().stage.sag = Math.round(h.sag * 100); else delete doc().stage.sag;
+      // 指揮台の位置が決まっているホール（前舞台があり、指揮台はプロセニアムの線の上など）
+      if (h.podiumGap != null) doc().stage.podiumGap = Math.round(h.podiumGap * 100);
       // ホールの設備：データがあるホールだけ入れる（分からない値は作らない）。前のホールの設備は消す
       if (h.fixtures) doc().stage.fixtures = fixturesFromHall(h.fixtures); else delete doc().stage.fixtures;
       doc().hall = h.name;
@@ -5550,7 +5553,7 @@
       : `いまのステージ：前の幅${st.w / 100}m／奥の幅${Math.round(SS.render.backWidth(st)) / 100}m／奥行${st.d / 100}m`;
   }
   $('btn3d').onclick = () => { $('toast').classList.remove('show'); SS.view3d.open(null); }; // 前のお知らせが3Dの上に残らないように
-  SS.app = { doc, conductor, players, toast, selected, touch: () => scheduleSave() };
+  SS.app = { doc, conductor, players, toast, selected, touch: () => scheduleSave(), load: (d, msg) => loadDoc(d, msg) };
 
   // ------------------------------------------------------------ 見るだけの共有リンク（#v=）
   // 配置図だけを大きく出す。動かせない・自動保存しない（開いた人のブラウザの配置図はそのまま）

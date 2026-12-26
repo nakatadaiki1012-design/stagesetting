@@ -25,7 +25,7 @@ window.SS = window.SS || {};
     };
     const make = () => {
       const st = ensemble();
-      const sg = Object.assign({}, stage);
+      const sg = Object.assign({}, typeof stage === 'function' ? stage() : stage); // ホールの舞台は、使うときに読む（halls.js はあとで読みこむ）
       const r = SS.auto.build(st, sg);
       return { stage: sg, items: r.items, ensemble: st };
     };
@@ -48,6 +48,14 @@ window.SS = window.SS || {};
       desc: '大きめの舞台（20×12.5m）。ひな壇2段＋打楽器段。打楽器はいちばん奥の打楽器段に1か所にまとめる',
       make: auto('band', SHELL_L, { layout: 'std', percPlace: 'back' },
         { Picc: 1, Fl: 5, Ob: 2, Fg: 2, 'Es.Cl': 1, Cl1: 4, Cl2: 4, Cl3: 4, 'B.Cl': 2, 'A.Sx': 2, 'T.Sx': 1, 'B.Sx': 1, Hr: 4, Tp: 5, Tb: 3, 'B.Tb': 1, Euph: 2, Tuba: 3, 'St.B': 1, Perc: 7 }),
+    },
+    {
+      id: 'band-hs-zama',
+      words: ['高校吹奏楽祭', '吹奏楽祭', '高文連', 'ハーモニーホール座間', '座間'], // AI・読み取りで、このひな形を指すことば
+      name: '高校吹奏楽祭（ハーモニーホール座間・要項の様式）',
+      desc: '要項の配置図どおり：ひな壇3段（幅10.8m・奥行1.8m）を奥に、ピアノは上手、打楽器は下手フロア。提出は「🎺 コンクール提出用」の白黒の図で',
+      make: auto('band', () => SS.hallStage('ハーモニーホール座間 大ホール'),
+        { layout: 'tier3', lowOuter: false, percPlace: 'left', pfSide: 'R', hina: { steps: 3, panel: '36', orient: 'h', deep: 2, fixW: 1092, atBack: true } }),
     },
     {
       id: 'band-clleft',

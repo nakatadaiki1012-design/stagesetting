@@ -97,6 +97,11 @@ window.SS = window.SS || {};
     tam:     { name: 'タムタム(銅鑼)', cat: '打楽器', w: 100, h: 45, shape: 'rect', fill: '#b99a4a', label: 'T.T.' },
     drums:   { name: 'ドラムセット', cat: '打楽器', w: 180, h: 150, shape: 'drums', fill: '#e6e6e6', label: 'Drs' },
     table:   { name: '小物台', cat: '打楽器', w: 90, h: 45, shape: 'rect', fill: '#e9e2d6', label: '台' },
+    wadaiko: { name: '和太鼓（長胴・台つき）', cat: '打楽器', w: 80, h: 80, shape: 'drumhead', fill: '#e8d2b0', label: '和太鼓', note: '1.6尺の長胴太鼓を台に載せた目安' },
+    shime:   { name: '締太鼓', cat: '打楽器', w: 45, h: 45, shape: 'drumhead', fill: '#f1e4cf', label: '締', note: '台つきの目安' },
+    hihat:   { name: 'ハイハット', cat: '打楽器', w: 40, h: 40, shape: 'cym', fill: '#e8cf6a', label: 'HH', note: '14インチ' },
+    bongo:   { name: 'ボンゴ', cat: '打楽器', w: 50, h: 32, shape: 'rect', fill: '#f1e4cf', label: 'Bongo', note: 'スタンドつきの目安' },
+    ctom:    { name: 'コンサートトム（4個）', cat: '打楽器', w: 110, h: 60, shape: 'rect', fill: '#f4f4f4', label: 'Tom', note: '4個をスタンドに並べた目安' },
 
     piano:   { name: 'グランドピアノ(中型)', cat: '鍵盤など', w: 149, h: 186, shape: 'piano', fill: '#2d2d2d', label: 'Pf', note: '間口149×奥行186cm（C3X）' },
     pianoFull:{ name: 'グランドピアノ(フルコン)', cat: '鍵盤など', w: 160, h: 275, shape: 'piano', fill: '#2d2d2d', label: 'Pf', note: '奥行275cm（CFX）' },
