@@ -825,6 +825,9 @@ window.SS = window.SS || {};
     return m ? m[1].replace(/[.\s]/g, '').slice(0, 2) + m[2] : l.replace(/[.\s]/g, '').slice(0, 3);
   };
   R.contestPlayersSVG = function (doc, opts) {
+    // ◯×の大きさ（opts.seatScale：1 がふつう。下絵の用紙の縮尺が小さいとき大きくする）
+    const sc = Math.max(0.6, Math.min(3, +(opts && opts.seatScale) || 1));
+    const SEAT_R = 20 * sc, X_R = 14 * sc, XS = 11 * sc, SW = 2.6 * Math.sqrt(sc), XW = 3.4 * Math.sqrt(sc);
     const showLeads = !opts || opts.showLeads !== false;
     const ps = doc.items.filter(it => it.type === 'player');
     const noStand = it => !SS.hasStand(it);
@@ -869,22 +872,22 @@ window.SS = window.SS || {};
       const kind = SS.instrumentKind(it.label), mk = mark(it);
       if (mk) {
         const x = it.x.toFixed(1), y = it.y.toFixed(1), fill = mk === '●' || mk === '◆' ? '#111' : '#fff';
-        if (mk === '◎' || mk === '●') body += `<circle${fill === '#111' ? ' class="pf-dot"' : ''} cx="${x}" cy="${y}" r="${SEAT_R}" fill="${fill}" stroke="#111" stroke-width="2.6"/>` + (mk === '◎' ? `<circle cx="${x}" cy="${y}" r="${SEAT_R + 5}" fill="none" stroke="#111" stroke-width="2.2"/>` : '');
-        else { const r = SEAT_R + 7; body += `<path${fill === '#111' ? ' class="pf-dot"' : ''} d="M${x} ${(it.y - r).toFixed(1)}L${(it.x + r).toFixed(1)} ${y}L${x} ${(it.y + r).toFixed(1)}L${(it.x - r).toFixed(1)} ${y}Z" fill="${fill}" stroke="#111" stroke-width="2.6"/>`; }
+        if (mk === '◎' || mk === '●') body += `<circle${fill === '#111' ? ' class="pf-dot"' : ''} cx="${x}" cy="${y}" r="${SEAT_R}" fill="${fill}" stroke="#111" stroke-width="${SW.toFixed(2)}"/>` + (mk === '◎' ? `<circle cx="${x}" cy="${y}" r="${SEAT_R + 5}" fill="none" stroke="#111" stroke-width="2.2"/>` : '');
+        else { const r = SEAT_R + 7; body += `<path${fill === '#111' ? ' class="pf-dot"' : ''} d="M${x} ${(it.y - r).toFixed(1)}L${(it.x + r).toFixed(1)} ${y}L${x} ${(it.y + r).toFixed(1)}L${(it.x - r).toFixed(1)} ${y}Z" fill="${fill}" stroke="#111" stroke-width="${SW.toFixed(2)}"/>`; }
         return;
       }
-      body += `<circle${dot(it) ? ' class="pf-dot"' : ''} cx="${it.x.toFixed(1)}" cy="${it.y.toFixed(1)}" r="${SEAT_R}" fill="${dot(it) ? '#111' : '#fff'}" stroke="#111" stroke-width="2.6"${kind === 'perc' || kind === 'bass' ? ' stroke-dasharray="6 4"' : ''}/>`;
+      body += `<circle${dot(it) ? ' class="pf-dot"' : ''} cx="${it.x.toFixed(1)}" cy="${it.y.toFixed(1)}" r="${SEAT_R}" fill="${dot(it) ? '#111' : '#fff'}" stroke="#111" stroke-width="${SW.toFixed(2)}"${kind === 'perc' || kind === 'bass' ? ' stroke-dasharray="${(6 * sc).toFixed(1)} ${(4 * sc).toFixed(1)}"' : ''}/>`;
     });
-    xs.forEach(p => { body += `<path transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${p.rot.toFixed(1)})" d="M-11 -11L11 11M11 -11L-11 11" stroke="#111" stroke-width="3.4" stroke-linecap="round" fill="none"/>`; });
+    xs.forEach(p => { body += `<path transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${p.rot.toFixed(1)})" d="M${-XS} ${-XS}L${XS} ${XS}M${XS} ${-XS}L${-XS} ${XS}" stroke="#111" stroke-width="${XW.toFixed(2)}" stroke-linecap="round" fill="none"/>`; });
     // 2) パート名：どの◯の名前か迷わないよう、いつも◯の中に。入りきらないときは字を小さく、それでも入らなければ略して（例：Trombone → Tb）
     let text = '';
     ps.forEach(it => {
       const lab = (it.label || '').trim();
       if (lab) {
-        const fit = t => Math.min(17, (SEAT_R * 2 - 6) / SS.labelWidth(t));
+        const fit = t => Math.min(17 * sc, (SEAT_R * 2 - 6 * sc) / SS.labelWidth(t));
         let t = lab, fs = fit(t);
-        if (fs < 10.5) { const ab = R.shortPart(lab); if (ab !== lab) { t = ab; fs = fit(t); } }
-        fs = Math.max(7, fs);
+        if (fs < 10.5 * sc) { const ab = R.shortPart(lab); if (ab !== lab) { t = ab; fs = fit(t); } }
+        fs = Math.max(7 * sc, fs);
         const inv = mark(it) ? (mark(it) === '●' || mark(it) === '◆') : dot(it);
         text += `<text${inv ? ' class="on-dot"' : ''} x="${it.x.toFixed(1)}" y="${it.y.toFixed(1)}" dy="0.36em" text-anchor="middle" font-size="${fs.toFixed(1)}" font-weight="700" fill="${inv ? '#fff' : '#111'}">${SS.esc(t)}</text>`;
       }
