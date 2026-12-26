@@ -97,7 +97,7 @@ window.SS = window.SS || {};
     tam:     { name: 'タムタム(銅鑼)', cat: '打楽器', w: 100, h: 45, shape: 'rect', fill: '#b99a4a', label: 'T.T.' },
     drums:   { name: 'ドラムセット', cat: '打楽器', w: 180, h: 150, shape: 'drums', fill: '#e6e6e6', label: 'Drs' },
     table:   { name: '小物台', cat: '打楽器', w: 90, h: 45, shape: 'rect', fill: '#e9e2d6', label: '台' },
-    wadaiko: { name: '和太鼓（長胴・台つき）', cat: '打楽器', w: 80, h: 80, shape: 'drumhead', fill: '#e8d2b0', label: '和太鼓', note: '1.6尺の長胴太鼓を台に載せた目安' },
+    wadaiko: { name: '和太鼓（長胴・台つき）', cat: '打楽器', w: 70, h: 78, shape: 'barrel', fill: '#e8d2b0', label: '和太鼓', note: '1.6尺の長胴太鼓を台に載せた目安' },
     shime:   { name: '締太鼓', cat: '打楽器', w: 45, h: 45, shape: 'drumhead', fill: '#f1e4cf', label: '締', note: '台つきの目安' },
     hihat:   { name: 'ハイハット', cat: '打楽器', w: 40, h: 40, shape: 'cym', fill: '#e8cf6a', label: 'HH', note: '14インチ' },
     bongo:   { name: 'ボンゴ', cat: '打楽器', w: 50, h: 32, shape: 'bongo', fill: '#f1e4cf', label: 'Bongo', note: 'スタンドつきの目安（大小2つ）' },
@@ -365,6 +365,14 @@ window.SS = window.SS || {};
             body += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="#9aa3ae" stroke="#39414d" stroke-width="2"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r - 2.5).toFixed(1)}" fill="${fill}"/>`;
             x += 2 * r + gap;
           });
+          break;
+        }
+        case 'barrel': {
+          // 上から見た長胴太鼓（台に載せ、皮を奏者の方＝-y に向ける）：前後の皮はまっすぐ、胴は横にふくらむ
+          const hw = w * 0.4, bw = w * 0.62, hh = h / 2 - 2;
+          body += `<path d="M${-hw} ${-hh}Q${-bw} 0 ${-hw} ${hh}L${hw} ${hh}Q${bw} 0 ${hw} ${-hh}Z" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
+          body += `<path d="M${-hw} ${-hh}H${hw}M${-hw} ${hh}H${hw}" stroke="${stroke}" stroke-width="4"/>`;
+          body += `<path d="M${(-hw * 1.18).toFixed(1)} ${(-hh * 0.45).toFixed(1)}H${(hw * 1.18).toFixed(1)}M${(-hw * 1.18).toFixed(1)} ${(hh * 0.45).toFixed(1)}H${(hw * 1.18).toFixed(1)}" stroke="${stroke}" stroke-width="1" stroke-dasharray="3 3"/>`;
           break;
         }
         case 'bongo': {

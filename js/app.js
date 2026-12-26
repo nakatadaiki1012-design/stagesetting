@@ -4877,13 +4877,15 @@
       <label class="field">ピアノ椅子の印（${SS.esc((doc().contest.benchParts || SS.benchParts || []).join('・') || 'ピアノ')}）<select id="formPfMark">${[['', '◯ ふつうの椅子と同じ'], ['◎', '◎ 背つき'], ['●', '● 背つき（持ち込み）'], ['◇', '◇ 背なし'], ['◆', '◆ 背なし（持ち込み）']].map(([v, t]) => `<option value="${v}"${(doc().contest.pfMark || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="field">◯（いす）と×（譜面台）の大きさ<select id="formSeat">${[[1, 'ふつう'], [1.25, '少し大きく'], [1.5, '大きく'], [1.8, 'もっと大きく'], [2.2, 'いちばん大きく']].map(([v, t]) => `<option value="${v}"${(+doc().contest.formSeat || 1) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="field">パート名の文字の大きさ<select id="formLabel">${[[1, 'ふつう'], [1.25, '少し大きく'], [1.5, '大きく'], [1.8, 'もっと大きく']].map(([v, t]) => `<option value="${v}"${(+doc().contest.formLabel || 1) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="check"><input type="checkbox" id="formPercText"${doc().contest.formPercText ? ' checked' : ''}> 打楽器の人は◯を描かず、パート名の文字だけにする（椅子の◯とまぎれないように）</label>
       <div class="row" style="gap:8px;margin-top:12px"><button class="btn primary" id="formPdf">📄 PDFを作る（A4）</button><button class="btn" id="formPng">🖼 PNG画像</button></div>
     `);
     const name = SS.render.safeName(doc().title || '配置図');
     $('formPfMark').onchange = () => { doc().contest.pfMark = $('formPfMark').value; save(); };
+    $('formPercText').onchange = () => { doc().contest.formPercText = $('formPercText').checked; save(); };
     $('formLabel').onchange = () => { doc().contest.formLabel = +$('formLabel').value; save(); };
     $('formSeat').onchange = () => { doc().contest.formSeat = +$('formSeat').value; save(); };
-    const make = () => SS.render.formSheet(doc(), Object.assign({}, opts(), { pfMark: doc().contest.pfMark || '', pfDot: false, seatScale: +doc().contest.formSeat || 1, labelScale: +doc().contest.formLabel || 1 }));
+    const make = () => SS.render.formSheet(doc(), Object.assign({}, opts(), { pfMark: doc().contest.pfMark || '', pfDot: false, seatScale: +doc().contest.formSeat || 1, labelScale: +doc().contest.formLabel || 1, percText: !!doc().contest.formPercText }));
     $('formPdf').onclick = () => {
       const f = make(); if (!f) return toast('下絵がありません');
       SS.render.svgToPdf(f.svg, f.landscape ? 297 : 210, f.landscape ? 210 : 297).then(b => SS.render.download(b, name + '.pdf'), e => toast(e.message));
