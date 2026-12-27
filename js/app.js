@@ -319,8 +319,16 @@
     const key = JSON.stringify([d.stage, grid]);
     if (force || key !== stageKey) { layerStage.innerHTML = SS.render.stageSVG(d, grid); stageKey = key; }
   }
+  // 「自動で入れる数」をつけた文字（提出用紙の人数・椅子・譜面台の欄など）を、今の配置図の数にそろえる
+  function syncAutoTexts() {
+    const ts = doc().items.filter(it => it.type === 'text' && it.auto);
+    if (!ts.length) return;
+    const c = SS.render.formCounts(doc());
+    ts.forEach(t => { t.label = SS.render.formAutoText(c, t.auto); });
+  }
   function render(ro) {
     if (relFn && !(ro && ro.itemsDone)) flushRelease(); // 指を離したあとの残りを先に
+    if (!(ro && ro.itemsDone)) syncAutoTexts();
     const d = doc();
     if (fastRaf) { cancelAnimationFrame(fastRaf); fastRaf = 0; }
     if (!(ro && ro.itemsDone)) dragLayerClear();
@@ -3114,7 +3122,7 @@
     let h = `<div class="hint"><b>${sel.length}個</b>選択中${one ? '：' + esc(one.type === 'player' ? '奏者' : SS.hinaLift(one) ? (one.lift.rect ? '迫りの段' : '迫りの段（ホールの円形の迫り）') : (SS.CATALOG[one.type] || {}).name || '') : ''}</div>`;
     const same = key => { const v = sel[0][key]; return sel.every(it => it[key] === v) ? v : ''; };
     if (allPlayers || (one && one.type !== 'player')) {
-      h += `<label class="field">${allPlayers ? 'パート名' : '表示する文字'}<input id="propLabel" list="partList" value="${esc(same('label') || '')}" placeholder="${sel.length > 1 && !same('label') ? '（いろいろ）' : ''}"></label>`;
+      h += `<label class="field">${allPlayers ? 'パート名' : '表示する文字'}<input id="propLabel" list="partList"${one && one.auto ? ' readonly title="自動で入る数です。書きかえるときは「自動で入れる数」を「なし」にします"' : ''} value="${esc(same('label') || '')}" placeholder="${sel.length > 1 && !same('label') ? '（いろいろ）' : ''}"></label>`;
     }
     if (one && one.type === 'player') {
       h += `<label class="field">名前<input id="propName" value="${esc(one.name || '')}" placeholder="例: 山田"></label>`;
@@ -3133,7 +3141,16 @@
       if (paired) h += `<button class="btn" id="propSolo">1人1本にする</button>`;
       if (sel.some(it => it.desk)) h += `<button class="btn" id="propDeskAuto" title="弦楽器は、となりの同じパートの人と自動で2人1本にします">自動にもどす</button>`;
       h += '</div>';
+      if (one) {
+        // もう1本の譜面台・うしろの椅子（打楽器の持ち替え用など）。足した物は、この人といっしょに動く
+        h += `<div class="row2" style="margin-top:6px"><button class="btn" id="propStandR" title="この人の譜面台の、奏者から見て右どなりに、もう1本置きます">＋ 譜面台（右に）</button><button class="btn" id="propStandL" title="この人の譜面台の、奏者から見て左どなりに、もう1本置きます">＋ 譜面台（左に）</button></div>`;
+        h += `<button class="btn wide" id="propChairBack" title="この人のうしろに椅子を1つ置きます（ティンパニなど、立って演奏する人の休む用）">＋ うしろに椅子を置く</button>`;
+      }
     }
+    // 入れ替える2人：選んだ物（楽器でもよい）の奏者がちょうど2人のとき
+    const swapPair = [...new Set(sel.map(it => (it.type === 'player' ? it : matesOf(it).filter(o => o.type === 'player').length === 1 ? matesOf(it).find(o => o.type === 'player') : null)))];
+    const canSwap = swapPair.length === 2 && swapPair.every(Boolean) && !(swapPair[0].grp && swapPair[0].grp === swapPair[1].grp);
+    if (canSwap) h += `<button class="btn wide" id="propSwap" style="margin-top:6px" title="${SS.esc(swapPair[0].label || '')} と ${SS.esc(swapPair[1].label || '')} の場所と向きを入れ替えます。いっしょに動く楽器・譜面台も、まとめて入れ替わります">⇄ 2人の場所を入れ替える（楽器ごと）</button>`;
     if (one && ['mic', 'micTall', 'monitor'].includes(one.type)) {
       h += `<p class="hint small" style="margin:6px 0 4px">ケーブルの通り道を、舞台袖まで線で描きます。</p><div class="row2"><button class="btn" id="propCableL">← 下手の袖へ</button><button class="btn" id="propCableR">上手の袖へ →</button></div>`;
     }
@@ -3142,6 +3159,8 @@
     }
     if (one && one.type === 'text') {
       h += `<label class="field">文字の大きさ<input id="propFont" type="range" min="12" max="120" value="${one.fontSize || 36}"></label>`;
+      h += `<label class="field">自動で入れる数<select id="propAuto"><option value="">なし（書いた文字のまま）</option>${SS.render.FORM_AUTO.map(([k, t]) => `<option value="${k}"${one.auto === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+      h += `<p class="hint small" style="margin:0 0 6px">提出用紙の数の欄に置いた文字に使います。選ぶと、人や譜面台を動かしたり増やしたりしたとき、数がひとりでに直ります。</p>`;
     }
     if (one && SS.isRiser(one)) {
       // 1枚ずつ置いた平台：高さ（足の組み方）と向き
@@ -3184,12 +3203,53 @@
     h += `<label class="field">&nbsp;<button class="btn" id="propColorReset">色を元に戻す</button></label></div>`;
     // 打楽器と奏者のまとまり：くっつける／はなす
     const grouped = sel.some(it => it.grp);
+    // まとまりのある奏者1人＋まだまとまりのない楽器：その楽器もまとまりに入れられる
+    const selPs = sel.filter(it => it.type === 'player');
+    const joinable = selPs.length === 1 && selPs[0].grp && sel.some(it => it.type !== 'player' && it.grp !== selPs[0].grp);
     const linkable = !grouped && sel.length >= 2 && sel.some(it => it.type === 'player') && sel.some(it => SS.auto.PERC_TYPES.has(it.type) || ['piano', 'pianoFull', 'upright', 'keyboard', 'harp', 'drums'].includes(it.type)) && sel.filter(it => it.type === 'player').length === 1;
-    if (grouped) h += `<label class="check" title="楽器か奏者を動かす・回すと、いっしょに動きます（Alt を押しながらだと、それだけ動きます）"><input type="checkbox" id="propGrp" checked> 楽器と奏者をいっしょに動かす</label>`;
+    if (joinable) h += `<button class="btn wide" id="propJoin" title="選んだ楽器・譜面台を、${SS.esc(selPs[0].label || 'この奏者')} といっしょに動くようにします（場所は変えません）">🔗 選んだ物も ${SS.esc(selPs[0].label || 'この奏者')} といっしょに動かす</button>`;
+    else if (grouped) h += `<label class="check" title="楽器か奏者を動かす・回すと、いっしょに動きます（Alt を押しながらだと、それだけ動きます）"><input type="checkbox" id="propGrp" checked> 楽器と奏者をいっしょに動かす</label>`;
     else if (linkable) h += `<button class="btn wide" id="propLink" title="選んだ奏者を、選んだ楽器の演奏する位置にくっつけて、いっしょに動くようにします">🔗 楽器と奏者をくっつける（いっしょに動く）</button>`;
     h += `<datalist id="partList">${COMMON_PARTS.map(p => `<option value="${p}">`).join('')}</datalist>`;
     box.innerHTML = h;
     if ($('propGrp')) $('propGrp').onchange = () => { pushHistory(); const gs = new Set(sel.map(it => it.grp).filter(Boolean)); doc().items.forEach(it => { if (gs.has(it.grp)) delete it.grp; }); render(); renderProps(); toast('楽器と奏者を、べつべつに動かせるようにしました', true); };
+    if ($('propJoin')) $('propJoin').onclick = () => {
+      pushHistory();
+      const g = selPs[0].grp;
+      sel.forEach(it => { it.grp = g; });
+      render(); renderProps(); toast(`${selPs[0].label || '奏者'} といっしょに動くようにしました`, true);
+    };
+    const groupOf = it => { if (!it.grp) it.grp = 'g' + newId(); return it.grp; };
+    const addNear = (type, x, y, rot, msg) => {
+      pushHistory();
+      const o = { id: newId(), type, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, rot: Math.round(rot || 0), grp: groupOf(one) };
+      doc().items.push(o);
+      render(); renderCounts(); renderProps(); toast(msg, true);
+    };
+    const sideStand = sign => {
+      // 奏者から見て右は -(cosθ, sinθ)、左は +(cosθ, sinθ)
+      const q = SS.standPoint(one, renderOpts()), a = ((one.rot || 0) * Math.PI) / 180, d = 58 * sign;
+      addNear('stand', q.x + Math.cos(a) * d, q.y + Math.sin(a) * d, one.rot, `譜面台を1本足しました（${sign < 0 ? '右' : '左'}どなり）。ドラッグで動かせます`);
+    };
+    if ($('propStandR')) $('propStandR').onclick = () => sideStand(-1);
+    if ($('propStandL')) $('propStandL').onclick = () => sideStand(1);
+    if ($('propChairBack')) $('propChairBack').onclick = () => {
+      const a = ((one.rot || 0) * Math.PI) / 180;
+      addNear('chair', one.x + Math.sin(a) * 75, one.y - Math.cos(a) * 75, one.rot, 'うしろに椅子を置きました。ドラッグで動かせます');
+    };
+    if ($('propSwap')) $('propSwap').onclick = () => {
+      pushHistory();
+      const [A, B] = swapPair;
+      const ga = [A, ...matesOf(A)], gb = [B, ...matesOf(B)];
+      const pa = { x: A.x, y: A.y, rot: A.rot || 0 }, pb = { x: B.x, y: B.y, rot: B.rot || 0 };
+      // まとまりごと、奏者を相手の場所・向きへ（奏者を中心に回してから動かす）
+      const move = (g, from, to) => {
+        const d = to.rot - from.rot, r = (d * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r);
+        g.forEach(it => { const vx = it.x - from.x, vy = it.y - from.y; it.x = Math.round((to.x + vx * c - vy * sn) * 10) / 10; it.y = Math.round((to.y + vx * sn + vy * c) * 10) / 10; it.rot = Math.round(((it.rot || 0) + d) * 10) / 10; });
+      };
+      move(ga, pa, pb); move(gb, pb, pa);
+      render(); renderCounts(); renderProps(); toast(`${A.label || ''} と ${B.label || ''} の場所を入れ替えました（楽器ごと）`, true);
+    };
     if ($('propLink')) $('propLink').onclick = () => {
       pushHistory();
       const g = 'g' + newId();
@@ -3215,6 +3275,7 @@
     bind('propName', 'input', el => { one.name = el.value; });
     bind('propLead', 'change', el => { if (el.value) one.lead = el.value; else delete one.lead; });
     bind('propFont', 'input', el => { one.fontSize = +el.value; });
+    if ($('propAuto')) $('propAuto').onchange = () => { pushHistory(); const v = $('propAuto').value; if (v) one.auto = v; else delete one.auto; render(); renderProps(); };
     bind('propW', 'input', el => { if (+el.value >= 10) one.w = +el.value; });
     bind('propH', 'input', el => { if (+el.value >= 10) one.h = +el.value; });
     // ひな壇：入れ終わったら、平台の枚数ぶんの大きさにそろえる（半端な大きさの平台はないので）
@@ -5582,7 +5643,7 @@
       : `いまのステージ：前の幅${st.w / 100}m／奥の幅${Math.round(SS.render.backWidth(st)) / 100}m／奥行${st.d / 100}m`;
   }
   $('btn3d').onclick = () => { $('toast').classList.remove('show'); SS.view3d.open(null); }; // 前のお知らせが3Dの上に残らないように
-  SS.app = { doc, conductor, players, toast, selected, touch: () => scheduleSave(), load: (d, msg) => loadDoc(d, msg) };
+  SS.app = { doc, conductor, players, toast, selected, touch: () => scheduleSave(), load: (d, msg) => loadDoc(d, msg), select: ids => { S.sel = new Set(ids); renderAll(); } };
 
   // ------------------------------------------------------------ 見るだけの共有リンク（#v=）
   // 配置図だけを大きく出す。動かせない・自動保存しない（開いた人のブラウザの配置図はそのまま）

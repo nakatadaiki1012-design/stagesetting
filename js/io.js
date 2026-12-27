@@ -951,6 +951,53 @@ window.SS = window.SS || {};
     fl.forEach((r, i) => { r.key = r.label = fl.length > 1 ? `床${i + 1}列目` : '床'; });
     return out;
   };
+  // ---- 提出用紙の数字（自動の数字）
+  // 提出用紙の欄に合わせて数える：人数・ふつうの椅子・譜面台・ピアノ椅子、ひな壇の段ごと、床の列ごと（打楽器は別の欄）
+  // 床の列は打楽器の人を除いて、指揮者に近い順に「1列目（最前列）・2列目…」。ピアノ椅子もその列の椅子に数える
+  // 単品の椅子・譜面台は、いちばん近い人の欄に入れる（打楽器の人のそばなら打楽器の欄）
+  R.formCounts = function (doc) {
+    const items = doc.items, ps = items.filter(it => it.type === 'player');
+    const tiers = items.filter(it => it.type === 'hina');
+    const hno = SS.hinaNumbers ? SS.hinaNumbers(items) : new Map();
+    const tierAt = (x, y) => tiers.filter(t => SS.hinaContains(t, x, y, 0)).sort((a, b) => (b.hgt || 0) - (a.hgt || 0))[0] || null;
+    const isPerc = p => SS.instrumentKind(p.label) === 'perc';
+    const STANDING = ['voice', 'perc', 'bass'];
+    const hasChair = p => !STANDING.includes(SS.instrumentKind(p.label));
+    const pod = items.find(it => it.type === 'podium');
+    const metric = q => (pod ? Math.hypot(q.x - pod.x, q.y - pod.y) : (doc.stage.d || 0) - q.y);
+    const floorPs = ps.filter(p => !isPerc(p) && !tierAt(p.x, p.y)).sort((a, b) => metric(a) - metric(b));
+    const rowOf = new Map(); let cur = 0, last = -Infinity;
+    floorPs.forEach(p => { const m = metric(p); if (m - last > 40) cur++; last = m; rowOf.set(p, cur); });
+    const out = {};
+    const add = (key, what) => { out[key] = out[key] || { c: 0, s: 0 }; out[key][what]++; };
+    const keyOf = p => { if (isPerc(p)) return 'perc'; const t = tierAt(p.x, p.y); if (t) return 'hina' + (hno.get(t) || '?'); return 'floor' + (rowOf.get(p) || 1); };
+    ps.forEach(p => { out[keyOf(p)] = out[keyOf(p)] || { c: 0, s: 0 }; if (hasChair(p)) add(keyOf(p), 'c'); });
+    const pairs = SS.standPairs ? SS.standPairs(items) : new Map(), done = new Set();
+    ps.filter(SS.hasStand).forEach(p => { if (done.has(p)) return; done.add(p); if (pairs.get(p)) done.add(pairs.get(p)); add(keyOf(p), 's'); });
+    const near = it => ps.slice().sort((a, b) => Math.hypot(a.x - it.x, a.y - it.y) - Math.hypot(b.x - it.x, b.y - it.y))[0];
+    items.filter(it => it.type === 'chair' || it.type === 'stand').forEach(it => { const o = near(it); add(o ? keyOf(o) : 'floor1', it.type === 'chair' ? 'c' : 's'); });
+    const eq = SS.equipmentSummary ? SS.equipmentSummary(items) : [];
+    const n = k => (eq.find(e => e.key === k) || {}).n || 0;
+    out.people = ps.length;
+    out.chairs = n('chair');
+    out.stands = n('stand');
+    out.bench = ps.filter(p => SS.isBench(p) && SS.instrumentKind(p.label) !== 'pf').length;
+    return out;
+  };
+  // 自動の数字の種類（文字の部品の「自動で入れる数」）
+  R.FORM_AUTO = [['people', '人数'], ['chairs', '椅子（ふつうの椅子の合計）'], ['stands', '譜面台の合計'], ['bench', 'ピアノ椅子（ピアノ以外の人の分）'],
+    ...[1, 2, 3, 4, 5].flatMap(i => [[`hina${i}.c`, `ひな壇${i}段目の椅子`], [`hina${i}.s`, `ひな壇${i}段目の譜面台`]]),
+    ...[1, 2, 3, 4, 5, 6].flatMap(i => [[`floor${i}.c`, `床の${i === 1 ? '最前列' : i + '列目'}の椅子（打楽器をのぞく）`], [`floor${i}.s`, `床の${i === 1 ? '最前列' : i + '列目'}の譜面台（打楽器をのぞく）`]]),
+    ['perc.c', '打楽器の椅子'], ['perc.s', '打楽器の譜面台']];
+  // 数を文字に。合計と打楽器は 0 も書く。段・列は、そこにだれもいなければ空けておく
+  R.formAutoText = function (counts, key) {
+    if (['people', 'chairs', 'stands'].includes(key)) return String(counts[key] || 0);
+    if (key === 'bench') return counts.bench ? String(counts.bench) : '';
+    const m = /^(\w+?)(\d*)\.(c|s)$/.exec(key); if (!m) return '';
+    const row = counts[m[1] + m[2]];
+    if (m[1] === 'perc') return String(row ? row[m[3]] : 0);
+    return row ? String(row[m[3]]) : '';
+  };
   R.contestMarksSVG = function (doc, k) {
     const st = doc.stage, cx = st.w / 2, col = '#111';
     const cy = R.frontOuter(st) + 12 / k + 16 / k;
