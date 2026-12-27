@@ -1584,6 +1584,15 @@
     if (S.placing && !handle) {
       const type = S.placing;
       setPlacing(null);
+      if (S.placeAuto && type === 'text') {
+        // 数の枠：まわりの数の文字と同じ大きさで置いて、「何の数？」を選んでもらう
+        const u = doc().underlay, others = doc().items.filter(it => it.type === 'text' && it.auto);
+        const fs = others.length ? others[others.length - 1].fontSize : u ? Math.round(ulBox(u).wid * 0.022) : 60;
+        addItem('text', { label: '？', fontSize: fs, auto: '' }, w);
+        pointers.delete(e.pointerId);
+        setTimeout(() => { const el = $('propAuto'); if (el) { el.focus(); try { el.showPicker(); } catch (er) { /* 一覧を開けないブラウザでは、選ぶ欄に移るだけ */ } } }, 60);
+        return;
+      }
       addItem(type, null, w);
       pointers.delete(e.pointerId);
       return;
@@ -2317,7 +2326,7 @@
     svg.classList.toggle('placing', !!type);
     positionCtxBar();
   }
-  $('placeCancel').onclick = () => setPlacing(null);
+  $('placeCancel').onclick = () => { S.placeAuto = false; setPlacing(null); };
 
   function normAngle(a) {
     a = ((a + 180) % 360 + 360) % 360 - 180;
@@ -2329,7 +2338,7 @@
   document.addEventListener('keydown', e => {
     const tag = (document.activeElement && document.activeElement.tagName) || '';
     const typing = /INPUT|TEXTAREA|SELECT/.test(tag);
-    if (e.key === 'Escape') { setPlacing(null); if (S.pick) endPick(); closeModal(); if (!typing) { S.sel.clear(); renderOverlay(); renderProps(); } return; }
+    if (e.key === 'Escape') { S.placeAuto = false; setPlacing(null); if (S.pick) endPick(); closeModal(); if (!typing) { S.sel.clear(); renderOverlay(); renderProps(); } return; }
     if (typing) return;
     if (S.viewOnly) return; // 見るだけの表示では、キーで直さない
     const mod = e.ctrlKey || e.metaKey;
@@ -2411,7 +2420,7 @@
     } else {
       it.w = c.w; it.h = c.h;
       if (c.label !== undefined && it.label === undefined) it.label = c.label;
-      if (type === 'text') it.fontSize = c.fontSize;
+      if (type === 'text' && !(extra && extra.fontSize)) it.fontSize = c.fontSize;
       if (type === 'hina') { it.hgt = 21.2; it.panel = '36'; it.orient = 'h'; }
     }
     if (type === 'door') snapDoor(it);
@@ -3275,7 +3284,12 @@
     bind('propName', 'input', el => { one.name = el.value; });
     bind('propLead', 'change', el => { if (el.value) one.lead = el.value; else delete one.lead; });
     bind('propFont', 'input', el => { one.fontSize = +el.value; });
-    if ($('propAuto')) $('propAuto').onchange = () => { pushHistory(); const v = $('propAuto').value; if (v) one.auto = v; else delete one.auto; render(); renderProps(); };
+    if ($('propAuto')) $('propAuto').onchange = () => {
+      pushHistory(); const v = $('propAuto').value;
+      if (v) one.auto = v; else { delete one.auto; if (one.label === '？') one.label = ''; }
+      render(); renderProps();
+      if (S.placeAuto) startAutoPlace(); // 続けて次の枠を押せる
+    };
     bind('propW', 'input', el => { if (+el.value >= 10) one.w = +el.value; });
     bind('propH', 'input', el => { if (+el.value >= 10) one.h = +el.value; });
     // ひな壇：入れ終わったら、平台の枚数ぶんの大きさにそろえる（半端な大きさの平台はないので）
@@ -3992,6 +4006,7 @@
     syncOverlayUI();
     render();
     fitView(SS.render.underlayBounds(u));
+    autoApplyFormType();
   }
 
   // 使う範囲がステージにちょうど入るように、大きさと位置を変える
@@ -4931,6 +4946,135 @@
   }
 
   // 下絵の用紙そのまま（提出用紙のスキャンなど）に書き込んで、PDF・PNG にする
+  // ------------------------------------------------------------ 用紙の型（数の枠の場所を覚えて、同じ用紙に当てはめる）
+  // 型：{ id, name, fp（用紙の見た目の指紋）, texts:[{fx, fy, fs, rot, auto, label}], form:{…出し方} }
+  // 場所は、下絵の「使う範囲」の中の割合（0〜1）で覚える。用紙を動かしても大きさを変えても、同じ所に入る
+  const FT_KEY = 'stagesetting.formTypes';
+  const formTypes = () => { try { return JSON.parse(localStorage.getItem(FT_KEY) || '[]'); } catch (e) { return []; } };
+  const saveFormTypes = list => { try { localStorage.setItem(FT_KEY, JSON.stringify(list)); return true; } catch (e) { toast('型を保存できませんでした（ブラウザの保存場所がいっぱいです）'); return false; } };
+  const ulBox = u => { const c = SS.render.underlayCrop(u); return { c, toW: (fx, fy) => SS.render.underlayToWorld(u, c.l + fx * (c.r - c.l), c.t + fy * (c.b - c.t)), toF: (x, y) => { const q = SS.render.worldToUnderlay(u, x, y); return { fx: (q.fx - c.l) / (c.r - c.l), fy: (q.fy - c.t) / (c.b - c.t) }; }, wid: u.w * (c.r - c.l) }; };
+  // 用紙の見た目の指紋：使う範囲を 32×24 の白黒に縮めたもの（明るさの平均を引いておく）
+  function ulFingerprint(u) {
+    return new Promise(res => {
+      if (!u || !u.src) return res(null);
+      const img = new Image();
+      img.onload = () => {
+        const c = SS.render.underlayCrop(u), W = 32, H = 24;
+        // いったん 320×240 にぼかして描いてから縮める（細い線が少しずれても、同じ用紙と見分けられるように）
+        const mid = document.createElement('canvas'); mid.width = W * 10; mid.height = H * 10;
+        const m0 = mid.getContext('2d');
+        m0.fillStyle = '#fff'; m0.fillRect(0, 0, mid.width, mid.height);
+        m0.filter = 'blur(6px)';
+        m0.drawImage(img, c.l * img.width, c.t * img.height, (c.r - c.l) * img.width, (c.b - c.t) * img.height, 0, 0, mid.width, mid.height);
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        const g = cv.getContext('2d');
+        g.drawImage(mid, 0, 0, W, H);
+        const d = g.getImageData(0, 0, W, H).data, v = [];
+        for (let i = 0; i < d.length; i += 4) v.push((d[i] + d[i + 1] + d[i + 2]) / 3);
+        const m = v.reduce((a, b) => a + b, 0) / v.length;
+        res(v.map(x => Math.round(x - m)));
+      };
+      img.onerror = () => res(null);
+      img.src = u.src;
+    });
+  }
+  // 2つの指紋の似ている度合い（0〜1。1がまったく同じ）。用紙の縦横の比も見る
+  const fpSimilar = (a, b) => { if (!a || !b || a.length !== b.length) return 0; let ab = 0, aa = 0, bb = 0; a.forEach((x, i) => { ab += x * b[i]; aa += x * x; bb += b[i] * b[i]; }); return aa && bb ? ab / Math.sqrt(aa * bb) : 0; };
+  const ulAspect = u => { const c = SS.render.underlayCrop(u); return (u.w * (c.r - c.l)) / (u.h * (c.b - c.t)); };
+  // 用紙の上にある文字（数の枠・団体名など）
+  const textsOnForm = u => { const b = ulBox(u); return doc().items.filter(it => it.type === 'text' && (q => q.fx > -0.02 && q.fx < 1.02 && q.fy > -0.02 && q.fy < 1.02)(b.toF(it.x, it.y))); };
+  async function rememberFormType(name) {
+    const u = doc().underlay; if (!u) return toast('先に用紙（下絵）を読み込んでください');
+    const b = ulBox(u), ts = textsOnForm(u);
+    if (!ts.length) return toast('用紙の上に文字がありません。先に「🖊 枠を押して数を置く」で数の枠を作ってください');
+    const t = {
+      id: 'ft' + newId(), name: name || '用紙の型', at: Date.now(), fp: await ulFingerprint(u), aspect: ulAspect(u),
+      texts: ts.map(it => Object.assign({ fs: (it.fontSize || 36) / b.wid, rot: Math.round(((it.rot || 0) - (u.rot || 0)) * 10) / 10, label: it.auto ? '' : it.label || '' }, b.toF(it.x, it.y), it.auto ? { auto: it.auto } : {}, it.color ? { color: it.color } : {})),
+      form: Object.assign({}, ...['pfMark', 'formSeat', 'formLabel', 'formPercText'].filter(k => doc().contest[k] != null).map(k => ({ [k]: doc().contest[k] }))),
+    };
+    const list = formTypes().filter(x => x.name !== t.name);
+    list.unshift(t);
+    if (saveFormTypes(list)) toast(`「${t.name}」を覚えました（文字 ${t.texts.length}個）。次から同じ用紙を読み込むと、自動で書き込みます`);
+    return t;
+  }
+  // 型を今の用紙に当てはめる（用紙の上の文字は、型の文字に置きかえる）
+  function applyFormType(t, quiet) {
+    const u = doc().underlay; if (!u || !t) return;
+    pushHistory();
+    const b = ulBox(u), old = new Set(textsOnForm(u));
+    // 型の文字と同じ場所にある、手で書いた文字（団体名など）は、型の文字より今の文字を残す
+    const keepLabel = q => { const near = [...old].find(it => !it.auto && Math.hypot(it.x - q.x, it.y - q.y) < b.wid * 0.02); return near && near.label; };
+    const add = t.texts.map(x => {
+      const q = b.toW(x.fx, x.fy);
+      const it = { id: newId(), type: 'text', x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10, rot: Math.round(((u.rot || 0) + (x.rot || 0)) * 10) / 10, fontSize: Math.round(x.fs * b.wid), label: x.auto ? '' : keepLabel(q) || x.label || '' };
+      const c = SS.CATALOG.text; it.w = c.w; it.h = c.h;
+      if (x.auto) it.auto = x.auto;
+      if (x.color) it.color = x.color;
+      return it;
+    });
+    doc().items = doc().items.filter(it => !old.has(it)).concat(add);
+    Object.assign(doc().contest, t.form || {});
+    S.sel.clear();
+    renderAll();
+    if (!quiet) toast(`「${t.name}」の型で、用紙に文字を ${add.length}個 書き込みました`, true);
+  }
+  // 新しく読み込んだ用紙が、覚えた型の用紙と同じなら、自動で当てはめる
+  async function autoApplyFormType() {
+    const list = formTypes(); const u = doc().underlay;
+    if (!list.length || !u) return;
+    const fp = await ulFingerprint(u); if (!fp) return;
+    const best = list.map(t => ({ t, sim: fpSimilar(fp, t.fp) * (Math.abs(Math.log((t.aspect || 1) / ulAspect(u))) < 0.08 ? 1 : 0) })).sort((a, b) => b.sim - a.sim)[0];
+    if (!best || best.sim < 0.8) return;
+    applyFormType(best.t, true);
+    toast(`前に覚えた用紙「${best.t.name}」と同じ用紙なので、数の枠を自動で書き込みました`, true);
+  }
+  SS.formTypes = { list: formTypes, remember: rememberFormType, apply: applyFormType, autoApply: autoApplyFormType, fingerprint: ulFingerprint, similar: fpSimilar };
+  // 枠を押して数を置く：押した所に文字を置き、何の数を入れるかを選ぶ（続けて押せる）
+  function startAutoPlace() {
+    if (!doc().underlay) return toast('先に用紙（下絵）を読み込んでください');
+    S.placeAuto = true;
+    setPlacing('text');
+    $('placeHintText').textContent = '数を書きたい枠をタップ（終わるときは「やめる」）';
+  }
+  SS.formTypes.startAutoPlace = startAutoPlace;
+
+  // 用紙の型：覚える・当てはめる・消す・ファイルでやりとり
+  function openFormTypes() {
+    const list = formTypes(), u = doc().underlay;
+    const day = t => { const d = new Date(t.at || 0); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`; };
+    openModal(`
+      <h2>🗂 用紙の型</h2>
+      <p class="hint">用紙の上の文字（数の枠・団体名など）の場所を「型」として覚えます。次から同じ用紙を読み込むと、<b>自動で同じ場所に書き込みます</b>。数の枠は、配置を変えるとひとりでに直ります。</p>
+      <h3 style="margin:12px 0 6px">いまの用紙を型として覚える</h3>
+      <label class="field">型の名前<input id="ftName" placeholder="例：高文連 吹奏楽祭（ハーモニーホール座間）" value="${SS.esc((list[0] && list[0].name) || '')}"></label>
+      <button class="btn primary wide" id="ftSave"${u ? '' : ' disabled'}>📌 この用紙を型として覚える</button>
+      <p class="hint small">${u ? `いま用紙の上にある文字：${textsOnForm(u).length}個（うち自動の数 ${textsOnForm(u).filter(it => it.auto).length}個）。同じ名前の型は上書きします。` : '先に用紙（下絵）を読み込んでください。'}</p>
+      <h3 style="margin:14px 0 6px">覚えている型</h3>
+      ${list.length ? `<div class="ft-list">${list.map((t, i) => `<div style="margin:6px 0;padding:8px;border:1px solid #ddd;border-radius:8px"><div><b>${SS.esc(t.name)}</b> <span class="small">（文字 ${t.texts.length}個・${day(t)}）</span></div><div class="row" style="gap:6px;margin-top:6px"><button class="btn primary" data-ftapply="${i}"${u ? '' : ' disabled'}>この型を今の用紙に当てはめる</button><button class="btn danger" data-ftdel="${i}" title="この型を消します">消す</button></div></div>`).join('')}</div>` : '<p class="hint small">まだありません。</p>'}
+      <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="ftExport"${list.length ? '' : ' disabled'}>💾 型をファイルに保存</button><button class="btn" id="ftImport">📂 型のファイルを読み込む</button><input type="file" id="ftFile" accept=".json,application/json" hidden></div>
+      <p class="hint small">型はこのブラウザに覚えます。別のパソコン・スマホや、ほかの先生に渡すときは、ファイルに保存して読み込んでください（用紙の画像は入りません）。</p>
+    `);
+    $('ftSave').onclick = async () => { const t = await rememberFormType($('ftName').value.trim()); if (t) openFormTypes(); };
+    document.querySelectorAll('[data-ftapply]').forEach(b => { b.onclick = () => { applyFormType(list[+b.getAttribute('data-ftapply')]); closeModal(); }; });
+    document.querySelectorAll('[data-ftdel]').forEach(b => { b.onclick = () => { const t = list[+b.getAttribute('data-ftdel')]; if (!confirm(`型「${t.name}」を消しますか？`)) return; saveFormTypes(list.filter(x => x !== t)); openFormTypes(); }; });
+    $('ftExport').onclick = () => SS.render.download(new Blob([JSON.stringify({ stagesettingFormTypes: 1, types: list }, null, 1)], { type: 'application/json' }), '用紙の型.json');
+    $('ftImport').onclick = () => $('ftFile').click();
+    $('ftFile').onchange = async () => {
+      const f = $('ftFile').files[0]; if (!f) return;
+      try {
+        const j = JSON.parse(await f.text());
+        const add = (j.types || []).filter(t => t && t.name && Array.isArray(t.texts));
+        if (!add.length) throw new Error('型が入っていないファイルです');
+        const names = new Set(add.map(t => t.name));
+        saveFormTypes(add.concat(formTypes().filter(t => !names.has(t.name))));
+        toast(`型を ${add.length}個 読み込みました`);
+        openFormTypes();
+      } catch (e) { toast('読み込めませんでした：' + e.message); }
+    };
+  }
+  $('btnFormTypes').onclick = openFormTypes;
+  $('btnAutoPlace').onclick = startAutoPlace;
+
   function openFormOut() {
     openModal(`
       <h2>📝 下絵の用紙に書き込んで出す</h2>
@@ -4939,9 +5083,11 @@
       <label class="field">◯（いす）と×（譜面台）の大きさ<select id="formSeat">${[[1, 'ふつう'], [1.25, '少し大きく'], [1.5, '大きく'], [1.8, 'もっと大きく'], [2.2, 'いちばん大きく']].map(([v, t]) => `<option value="${v}"${(+doc().contest.formSeat || 1) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="field">パート名の文字の大きさ<select id="formLabel">${[[1, 'ふつう'], [1.25, '少し大きく'], [1.5, '大きく'], [1.8, 'もっと大きく']].map(([v, t]) => `<option value="${v}"${(+doc().contest.formLabel || 1) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="check"><input type="checkbox" id="formPercText"${doc().contest.formPercText ? ' checked' : ''}> 打楽器の人は◯を描かず、パート名の文字だけにする（椅子の◯とまぎれないように）</label>
+      <p class="hint small" style="margin-top:10px">用紙の数の枠は「<a href="#" id="formToTypes">🗂 用紙の型</a>」で覚えておけば、次から自動で入ります。</p>
       <div class="row" style="gap:8px;margin-top:12px"><button class="btn primary" id="formPdf">📄 PDFを作る（A4）</button><button class="btn" id="formPng">🖼 PNG画像</button></div>
     `);
     const name = SS.render.safeName(doc().title || '配置図');
+    $('formToTypes').onclick = e => { e.preventDefault(); openFormTypes(); };
     $('formPfMark').onchange = () => { doc().contest.pfMark = $('formPfMark').value; save(); };
     $('formPercText').onchange = () => { doc().contest.formPercText = $('formPercText').checked; save(); };
     $('formLabel').onchange = () => { doc().contest.formLabel = +$('formLabel').value; save(); };
