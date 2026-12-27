@@ -857,9 +857,10 @@ window.SS = window.SS || {};
       // 打楽器奏者：並べたときに決めた、楽器の向こう側
       if (who.length === 1 && Array.isArray(it.standAt)) { const q = SS.standPoint(it, {}); xs.push({ x: q.x, y: q.y, rot: (Math.atan2(fy, fx) * 180) / Math.PI - 90 }); return; }
       let best = null, bestS = Infinity;
-      [46, 40, 52, 58, 64].forEach((d, di) => [0, -9, 9, -18, 18].forEach((lat, li) => {
+      const extra = who.some(w => opts && opts.pfMark === '◎' && SS.isBench(w)) ? 10 * sc : 0;
+      [46, 40, 52, 58, 64].map(v => v + (SEAT_R - 20) * 0.6 + extra).forEach((d, di) => [0, -9, 9, -18, 18].forEach((lat, li) => {
         const x = cx + fx * d - fy * lat, y = cy + fy * d + fx * lat;
-        const own = who.some(w => Math.hypot(w.x - x, w.y - y) < SEAT_R + X_R + 3);
+        const own = who.some(w => Math.hypot(w.x - x, w.y - y) < SEAT_R + extra + X_R + 3);
         const sc = (own ? 50 : 0) + (seatHit(x, y, X_R, who) ? 20 : 0) + (xHit(x, y) ? 20 : 0) + (inThing(x, y, X_R) ? 10 : 0) + di * 0.6 + li * 0.4;
         if (sc < bestS) { bestS = sc; best = { x, y, rot: (Math.atan2(fy, fx) * 180) / Math.PI - 90 }; }
       }));
@@ -877,7 +878,7 @@ window.SS = window.SS || {};
       const kind = SS.instrumentKind(it.label), mk = mark(it);
       if (mk) {
         const x = it.x.toFixed(1), y = it.y.toFixed(1), fill = mk === '●' || mk === '◆' ? '#111' : '#fff';
-        if (mk === '◎' || mk === '●') body += `<circle${fill === '#111' ? ' class="pf-dot"' : ''} cx="${x}" cy="${y}" r="${SEAT_R}" fill="${fill}" stroke="#111" stroke-width="${SW.toFixed(2)}"/>` + (mk === '◎' ? `<circle cx="${x}" cy="${y}" r="${SEAT_R + 5}" fill="none" stroke="#111" stroke-width="2.2"/>` : '');
+        if (mk === '◎' || mk === '●') body += `<circle${fill === '#111' ? ' class="pf-dot"' : ''} cx="${x}" cy="${y}" r="${SEAT_R}" fill="${fill}" stroke="#111" stroke-width="${SW.toFixed(2)}"/>` + (mk === '◎' ? `<circle cx="${x}" cy="${y}" r="${(SEAT_R + 10 * sc).toFixed(1)}" fill="none" stroke="#111" stroke-width="${SW.toFixed(2)}"/>` : '');
         else { const r = SEAT_R + 7; body += `<path${fill === '#111' ? ' class="pf-dot"' : ''} d="M${x} ${(it.y - r).toFixed(1)}L${(it.x + r).toFixed(1)} ${y}L${x} ${(it.y + r).toFixed(1)}L${(it.x - r).toFixed(1)} ${y}Z" fill="${fill}" stroke="#111" stroke-width="${SW.toFixed(2)}"/>`; }
         return;
       }
