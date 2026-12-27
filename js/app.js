@@ -3101,7 +3101,7 @@
     if (!sel.length) {
       // 何も選んでいないとき：使い方の一言と、今の配置図のまとめ（人数・いす・譜面台）
       const ps = players(), sc = SS.standCount(doc().items);
-      info.innerHTML = `<div class="sel-empty"><div class="sel-sum"><b>${ps.length}人</b><span>譜面台 ${sc.stands}本</span></div>
+      info.innerHTML = `<div class="sel-empty"><div class="sel-sum"><b>${ps.length}人</b><span>譜面台 ${sc.stands + doc().items.filter(t => t.type === 'stand').length}本</span></div>
         <button class="btn wide" id="selToCount">📋 編成表・用意する物を見る</button>
         <p class="small">人や部品を押すと、ここで名前・向き・大きさを変えられます。何もないところをドラッグすると、まとめて選べます。</p></div>`;
       $('selToCount').onclick = () => openTab('rightPanel', 'countTab');
@@ -3377,7 +3377,7 @@
     // 譜面灯・電源
     const pw = SS.powerSummary(doc().items), sc = SS.standCount(doc().items);
     h += `<h3 style="margin-top:16px">譜面台・譜面灯・電源</h3>
-      <p class="hint small" style="margin:0 0 4px">譜面台 <b>${sc.stands}本</b>${sc.shared ? `（弦楽器などは2人で1本：${sc.shared}組）` : ''}<br>2人で1本・1人で1本は、奏者を選んで「選択中」で変えられます。</p>
+      <p class="hint small" style="margin:0 0 4px">譜面台 <b>${sc.stands + doc().items.filter(t => t.type === 'stand').length}本</b>${doc().items.some(t => t.type === 'stand') ? `（うち単品で置いた譜面台 ${doc().items.filter(t => t.type === 'stand').length}本）` : ''}${sc.shared ? `（弦楽器などは2人で1本：${sc.shared}組）` : ''}<br>2人で1本・1人で1本は、奏者を選んで「選択中」で変えられます。</p>
       <p class="hint small" style="margin:0 0 6px">譜面灯 <b>${pw.lights}台</b>${pw.devices ? `／電源が要る機材（アンプ・キーボード・モニター）${pw.devices}台` : ''}<br>
       必要な差し込み口：<b>${pw.need}口</b>${pw.need ? `（2口のコンセントなら <b>${pw.wall}か所</b>分）` : ''}
       ${pw.outlets || pw.taps ? `<br>図に置いたもの：コンセント${pw.outlets}か所・延長コード（4口）${pw.taps}本 → 使える口 ${pw.have}口 <b class="${pw.have >= pw.need ? 'q-ok' : 'q-est'}">${pw.have >= pw.need ? '足ります' : `あと${pw.need - pw.have}口足りません`}</b>` : ''}</p>

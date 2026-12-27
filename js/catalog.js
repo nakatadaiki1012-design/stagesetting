@@ -200,6 +200,13 @@ window.SS = window.SS || {};
     const x = +it.x.toFixed(1), y = +it.y.toFixed(1), rot = +(it.rot || 0).toFixed(1);
     const fill = SS.itemColor(it, opts);
     let body = '', text = '', label = null;
+    // コンクール用の表示では、単品の譜面台は×、単品の椅子は○（人の印とそろえる）
+    if (opts.contest && (it.type === 'stand' || it.type === 'chair')) {
+      body = '<circle r="22" fill="transparent"/>' + (it.type === 'stand'
+        ? '<path d="M-12 -12L12 12M12 -12L-12 12" stroke="#111" stroke-width="3.4" stroke-linecap="round"/>'
+        : '<circle r="20" fill="#fff" stroke="#111" stroke-width="2.6"/>');
+      return { body: `<g transform="translate(${x} ${y}) rotate(${rot})">${body}</g>`, text, label };
+    }
     if (it.type === 'player' && opts.contest) {
       // コンクール用の配置図：椅子は○、譜面台は×（指揮者側）。色は付けない
       const kind = SS.instrumentKind ? SS.instrumentKind(it.label) : '';
