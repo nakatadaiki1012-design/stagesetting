@@ -5046,7 +5046,7 @@
       <h2>🗂 用紙の型</h2>
       <p class="hint">用紙の上の文字（数の枠・団体名など）の場所を「型」として覚えます。次から同じ用紙を読み込むと、<b>自動で同じ場所に書き込みます</b>。数の枠は、配置を変えるとひとりでに直ります。</p>
       <h3 style="margin:12px 0 6px">いまの用紙を型として覚える</h3>
-      <label class="field">型の名前<input id="ftName" placeholder="例：高文連 吹奏楽祭（ハーモニーホール座間）" value="${SS.esc((list[0] && list[0].name) || '')}"></label>
+      <label class="field">型の名前<input id="ftName" placeholder="例：○○吹奏楽祭の提出用紙" value="${SS.esc((list[0] && list[0].name) || '')}"></label>
       <button class="btn primary wide" id="ftSave"${u ? '' : ' disabled'}>📌 この用紙を型として覚える</button>
       <p class="hint small">${u ? `いま用紙の上にある文字：${textsOnForm(u).length}個（うち自動の数 ${textsOnForm(u).filter(it => it.auto).length}個）。同じ名前の型は上書きします。` : '先に用紙（下絵）を読み込んでください。'}</p>
       <h3 style="margin:14px 0 6px">覚えている型</h3>
