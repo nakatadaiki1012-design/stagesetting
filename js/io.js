@@ -965,12 +965,14 @@ window.SS = window.SS || {};
     const hasChair = p => !STANDING.includes(SS.instrumentKind(p.label));
     const pod = items.find(it => it.type === 'podium');
     const metric = q => (pod ? Math.hypot(q.x - pod.x, q.y - pod.y) : (doc.stage.d || 0) - q.y);
-    const floorPs = ps.filter(p => !isPerc(p) && !tierAt(p.x, p.y)).sort((a, b) => metric(a) - metric(b));
+    // 舞台の外（客席のバンダなど）は別に数える
+    const offStage = p => !R.insideStage(doc.stage, p, 0) && !tierAt(p.x, p.y);
+    const floorPs = ps.filter(p => !isPerc(p) && !tierAt(p.x, p.y) && !offStage(p)).sort((a, b) => metric(a) - metric(b));
     const rowOf = new Map(); let cur = 0, last = -Infinity;
     floorPs.forEach(p => { const m = metric(p); if (m - last > 40) cur++; last = m; rowOf.set(p, cur); });
     const out = {};
     const add = (key, what) => { out[key] = out[key] || { c: 0, s: 0 }; out[key][what]++; };
-    const keyOf = p => { if (isPerc(p)) return 'perc'; const t = tierAt(p.x, p.y); if (t) return 'hina' + (hno.get(t) || '?'); return 'floor' + (rowOf.get(p) || 1); };
+    const keyOf = p => { if (isPerc(p)) return 'perc'; if (offStage(p)) return 'off'; const t = tierAt(p.x, p.y); if (t) return 'hina' + (hno.get(t) || '?'); return 'floor' + (rowOf.get(p) || 1); };
     ps.forEach(p => { out[keyOf(p)] = out[keyOf(p)] || { c: 0, s: 0 }; if (hasChair(p)) add(keyOf(p), 'c'); });
     const pairs = SS.standPairs ? SS.standPairs(items) : new Map(), done = new Set();
     ps.filter(SS.hasStand).forEach(p => { if (done.has(p)) return; done.add(p); if (pairs.get(p)) done.add(pairs.get(p)); add(keyOf(p), 's'); });
@@ -1102,6 +1104,20 @@ window.SS = window.SS || {};
         if (!legendItems.length) legendItems.title = '用意する物（目安）';
         else legendItems.push({ text: '用意する物（目安）：', plain: true, bold: true, wide: true });
         eq.forEach(e => legendItems.push({ text: `${e.name} ×${e.n}`, plain: true, wide: true }));
+      }
+    }
+    // 列ごとのいす・譜面台（ひな壇の段・床の列ごと。会場の係の人に渡す表）
+    if (!assembly && ex.rows && R.formCounts) {
+      // ひな壇の段 → 床の列（前から）→ 打楽器 → 舞台の外 の順
+      const fc = R.formCounts(doc);
+      const keys = Object.keys(fc).filter(k2 => fc[k2] && typeof fc[k2] === 'object' && (fc[k2].c || fc[k2].s));
+      const ord = k2 => (/^hina/.test(k2) ? 0 : /^floor/.test(k2) ? 1000 + +k2.slice(5) : k2 === 'perc' ? 5000 : 6000);
+      const nameOf = k2 => { if (/^hina/.test(k2)) { const n = k2.slice(4); return /^\d+$/.test(n) ? `ひな壇${n}段目` : `ひな壇${n}`; } if (/^floor/.test(k2)) return +k2.slice(5) === 1 ? '床 最前列' : `床 ${k2.slice(5)}列目`; return k2 === 'perc' ? '打楽器' : '舞台の外'; };
+      keys.sort((a2, b2) => ord(a2) - ord(b2) || (a2 < b2 ? 1 : -1));
+      if (keys.length) {
+        if (!legendItems.length) legendItems.title = '列ごとのいす・譜面台';
+        else legendItems.push({ text: '列ごとのいす・譜面台：', plain: true, bold: true, wide: true });
+        keys.forEach(k2 => legendItems.push({ text: `${nameOf(k2)}：いす ${fc[k2].c}・譜面台 ${fc[k2].s}`, plain: true, wide: true }));
       }
     }
     const cellW = 25, lfs = 3, lrow = 4.6;

@@ -1345,6 +1345,7 @@
     if (S.pick) {
       const tg = pickTargets(S.pick.kind);
       if (tg) tg.forEach((q, i) => { s += `<circle cx="${q.x}" cy="${q.y}" r="${14 / k}" fill="none" stroke="#e8467c" stroke-width="${3 / k}" stroke-dasharray="${5 / k}"/><text x="${q.x}" y="${q.y - 22 / k}" text-anchor="middle" font-size="${13 / k}" font-weight="700" fill="#e8467c">${i + 1}</text>`; });
+      if (S.pick.kind === 'outline' && S.pick.pts.length > 1) s += `<path d="M${S.pick.pts.map(q => q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join('L')}" fill="none" stroke="#2f6fde" stroke-width="${2.5 / k}" stroke-dasharray="${8 / k} ${5 / k}"/>`;
       S.pick.pts.forEach((q, i) => { s += `<circle cx="${q.x}" cy="${q.y}" r="${9 / k}" fill="#2f6fde" stroke="#fff" stroke-width="${2.5 / k}"/><text x="${q.x}" y="${q.y - 16 / k}" text-anchor="middle" font-size="${13 / k}" font-weight="700" fill="#2f6fde" stroke="#fff" stroke-width="${3 / k}" paint-order="stroke">${i + 1}</text>`; });
     }
     if (drag && drag.guides) {
@@ -3034,6 +3035,53 @@
         s.forEach((it, i) => { it[key] = a + ((b - a) * i) / (s.length - 1); });
         break;
       }
+      case 'arcRow': {
+        // 指揮者を中心にした弧の上に等間隔（半径は平均、角度は両はしのあいだを等分）
+        const list = sel.filter(it => it.type === 'player');
+        if (list.length < 3) return toast('奏者を3人以上選んでください');
+        const c = conductor(); if (!c) return toast('指揮台がないので、弧の中心が決められません');
+        pushHistory();
+        const ang = it => Math.atan2(it.x - c.x, c.y - it.y);
+        const s2 = list.slice().sort((a, b) => ang(a) - ang(b));
+        const R = G.mean(s2.map(it => Math.hypot(it.x - c.x, it.y - c.y)));
+        const a0 = ang(s2[0]), a1 = ang(s2[s2.length - 1]);
+        s2.forEach((it, i) => {
+          const a = a0 + ((a1 - a0) * i) / (s2.length - 1);
+          const nx = c.x + R * Math.sin(a), ny = c.y - R * Math.cos(a);
+          const ox = it.x, oy = it.y, orot = it.rot || 0;
+          it.x = Math.round(nx * 10) / 10; it.y = Math.round(ny * 10) / 10;
+          it.rot = normAngle(G.faceAngle(it, c));
+          // いっしょに動く楽器・譜面台も、奏者といっしょに動かして回す
+          const d = ((it.rot - orot) * Math.PI) / 180, cs = Math.cos(d), sn = Math.sin(d);
+          matesOf(it).filter(m => m.type !== 'player').forEach(m => { const vx = m.x - ox, vy = m.y - oy; m.x = Math.round((it.x + vx * cs - vy * sn) * 10) / 10; m.y = Math.round((it.y + vx * sn + vy * cs) * 10) / 10; m.rot = normAngle((m.rot || 0) + (it.rot - orot)); });
+        });
+        toast(`${s2.length}人を、指揮者から ${(R / 100).toFixed(2)}m の弧に等間隔で並べました`, true);
+        break;
+      }
+      case 'lineRow': {
+        // いちばん離れた2つを両はしにして、その線の上に等間隔
+        if (!needSel(3)) return;
+        pushHistory();
+        let A = sel[0], B = sel[1], best = -1;
+        sel.forEach(p => sel.forEach(q => { const d = Math.hypot(p.x - q.x, p.y - q.y); if (d > best) { best = d; A = p; B = q; } }));
+        const ux = (B.x - A.x) / best, uy = (B.y - A.y) / best;
+        const s2 = sel.slice().sort((p, q) => ((p.x - A.x) * ux + (p.y - A.y) * uy) - ((q.x - A.x) * ux + (q.y - A.y) * uy));
+        const ax = A.x, ay = A.y;
+        s2.forEach((it, i) => {
+          const t = (best * i) / (s2.length - 1), nx = ax + ux * t, ny = ay + uy * t;
+          const dx = nx - it.x, dy = ny - it.y;
+          if (it.type === 'player') matesOf(it).filter(m => !S.sel.has(m.id)).forEach(m => { m.x += dx; m.y += dy; });
+          it.x = Math.round(nx * 10) / 10; it.y = Math.round(ny * 10) / 10;
+        });
+        toast(`${s2.length}個を、線の上に等間隔で並べました（${Math.round(best / (s2.length - 1))}cmおき）`, true);
+        break;
+      }
+      case 'labelSeq': {
+        const list = sel.filter(it => it.type === 'player');
+        if (!list.length) return toast('奏者を選んでください');
+        openLabelSeq(list);
+        return;
+      }
       case 'duplicate': {
         if (!needSel(1)) return;
         pasteItems(JSON.parse(JSON.stringify(sel)));
@@ -4066,11 +4114,41 @@
   }
   function endPick() {
     S.pick = null;
-    $('pickHint').hidden = true;
+    $('pickHint').hidden = true; $('pickDone').hidden = true;
     renderOverlay();
+  }
+  // 舞台の形をなぞる：角を順にタップ。最初の点をもう一度押すか「できた」で完成
+  function finishOutline() {
+    const P = S.pick; if (!P) return;
+    const pts = P.pts.slice();
+    endPick();
+    if (pts.length < 3) return toast('角を3つ以上タップしてください');
+    const x0 = Math.min(...pts.map(p => p.x)), y0 = Math.min(...pts.map(p => p.y));
+    const W = Math.max(...pts.map(p => p.x)) - x0, D = Math.max(...pts.map(p => p.y)) - y0;
+    if (W < 100 || D < 100) return toast('舞台が小さすぎます（1m 未満）。縮尺を合わせてから、もう一度どうぞ');
+    pushHistory();
+    // 舞台の左上が (0,0) になるよう、図・人・物をいっしょにずらす
+    const u = doc().underlay; if (u) { u.x -= x0; u.y -= y0; }
+    doc().items.forEach(it => { it.x -= x0; it.y -= y0; if (Array.isArray(it.pts)) it.pts = it.pts.map(q => (Array.isArray(q) ? [q[0] - x0, q[1] - y0] : Object.assign({}, q, { x: q.x - x0, y: q.y - y0 }))); });
+    const st = doc().stage;
+    st.shape = 'poly'; st.w = Math.round(W); st.d = Math.round(D);
+    st.pts = pts.map(p => [Math.round(p.x - x0), Math.round(p.y - y0)]);
+    st.bw = Math.round(SS.render.backWidth(st));
+    delete st.hall;
+    syncOverlayUI(); renderAll(); fitView();
+    toast(`舞台を、なぞった形（幅 ${(W / 100).toFixed(2)}m・奥行 ${(D / 100).toFixed(2)}m、角 ${pts.length}つ）にしました`, true);
   }
   function pickStep() {
     const P = S.pick; if (!P) return;
+    if (P.kind === 'outline') {
+      const n = P.pts.length;
+      // 最初の点の近くを押したら完成
+      if (n >= 4) { const a = P.pts[0], b = P.pts[n - 1]; if (Math.hypot(a.x - b.x, a.y - b.y) < 24 / S.view.k) { P.pts.pop(); return finishOutline(); } }
+      $('pickHint').hidden = false; $('pickDone').hidden = n < 3;
+      $('pickHintText').innerHTML = n ? `角 ${n}つ：次の<b>角</b>をタップ（最初の点をもう一度押すか「できた」で完成）` : '図の舞台の<b>角</b>を、ぐるりと順にタップ（奥の左の角からがおすすめ）';
+      renderOverlay();
+      return;
+    }
     if (P.pts.length < 2) {
       $('pickHint').hidden = false;
       $('pickHintText').innerHTML = `${P.pts.length + 1}/2：${PICK_TEXT[P.kind][P.pts.length]}（ドラッグで画面を動かせます）`;
@@ -4126,6 +4204,7 @@
   }
   document.querySelectorAll('[data-pick]').forEach(b => { b.onclick = () => startPick(b.getAttribute('data-pick')); });
   $('pickCancel').onclick = endPick;
+  $('pickDone').onclick = finishOutline;
   $('btnOvFit').onclick = () => { if (!doc().underlay) return; pushHistory(); fitDrawingInStage(); render(); };
   $('btnPdfScale').onclick = () => {
     const u = doc().underlay; if (!u || !u.cmPerPx) return;
@@ -4894,6 +4973,7 @@
       ${paperFieldsHTML()}
       <label class="check"><input type="checkbox" id="exLegend" checked> 編成表（人数）を入れる</label>
       <label class="check"><input type="checkbox" id="exEquip"${opts().equipOut ? ' checked' : ''}> 必要ないす・譜面台などの数（用意する物の表：いす・譜面台・平台・箱馬など）を入れる</label>
+      <label class="check"><input type="checkbox" id="exRows"${opts().rowsOut ? ' checked' : ''}> 列ごとのいす・譜面台の数（ひな壇の段・床の列ごとの表）を入れる</label>
       <label class="check"><input type="checkbox" id="exGrid"> 方眼を入れる</label>
       ${doc().underlay ? '<label class="check"><input type="checkbox" id="exUnderlay"> 舞台図（下絵）を重ねて入れる</label><label class="check"><input type="checkbox" id="exUnderlayAll" checked> 舞台図がはみ出す部分まで入れる</label>' : ''}
       <label class="field" style="margin-top:10px">画質（PNG・PDF）
@@ -4907,8 +4987,9 @@
         <button class="btn" id="exSvg" title="拡大しても荒れない形式">SVG</button>
       </div>
     `);
-    const extra = () => ({ legend: $('exLegend').checked, equip: $('exEquip').checked, grid: $('exGrid').checked, underlay: !!($('exUnderlay') && $('exUnderlay').checked), underlayAll: !!($('exUnderlayAll') && $('exUnderlayAll').checked) });
+    const extra = () => ({ legend: $('exLegend').checked, equip: $('exEquip').checked, rows: $('exRows').checked, grid: $('exGrid').checked, underlay: !!($('exUnderlay') && $('exUnderlay').checked), underlayAll: !!($('exUnderlayAll') && $('exUnderlayAll').checked) });
     $('exEquip').addEventListener('change', () => { opts().equipOut = $('exEquip').checked; scheduleSave(); });
+    $('exRows').addEventListener('change', () => { opts().rowsOut = $('exRows').checked; scheduleSave(); });
     bindTitleFields(() => { $('exResult').innerHTML = ''; });
     bindInfoFields(() => { $('exResult').innerHTML = ''; });
     bindPaper(extra);
@@ -5075,6 +5156,46 @@
   $('btnFormTypes').onclick = openFormTypes;
   $('btnAutoPlace').onclick = startAutoPlace;
 
+  // 端から順にパート名を入れる：「Cl×5, Ob×3, E.H.」のように書くと、下手（客席から見て左）から順に入る
+  function parseLabelSeq(text) {
+    const out = [];
+    String(text || '').split(/[,、，\n]+/).map(t => t.trim()).filter(Boolean).forEach(t => {
+      const m = /^(.*?)\s*[×xX＊*]\s*(\d+)$/.exec(t) || /^(.*?)\s+(\d+)$/.exec(t);
+      const lab = (m ? m[1] : t).trim(), n = m ? Math.min(200, +m[2]) : 1;
+      for (let i = 0; i < n; i++) out.push(lab);
+    });
+    return out;
+  }
+  // 並び順：指揮台があれば指揮者から見た角度（下手→上手）、同じくらいの角度なら前から。なければ左から
+  function seqOrder(list) {
+    const c = conductor();
+    if (!c) return list.slice().sort((a, b) => a.x - b.x || b.y - a.y);
+    const ang = it => Math.atan2(it.x - c.x, c.y - it.y);
+    return list.slice().sort((a, b) => ang(a) - ang(b));
+  }
+  function openLabelSeq(list) {
+    const order = seqOrder(list);
+    const cur = []; order.forEach(it => { const l = it.label || '?'; if (cur.length && cur[cur.length - 1][0] === l) cur[cur.length - 1][1]++; else cur.push([l, 1]); });
+    openModal(`
+      <h2>🔤 端から順にパート名を入れる</h2>
+      <p class="hint">選んだ <b>${list.length}人</b> に、<b>下手（客席から見て左）から順に</b>パート名を入れます。指揮台があるときは、指揮者のまわりを左から右へ回る順です。</p>
+      <label class="field">パート名（「×人数」で続けて入ります。カンマか改行で区切ります）<textarea id="lsText" rows="3" style="width:100%">${SS.esc(cur.map(([l, n]) => (n > 1 ? `${l}×${n}` : l)).join(', '))}</textarea></label>
+      <p class="hint small" id="lsInfo"></p>
+      <div class="btn-row"><button class="btn primary" id="lsOk">入れる</button><button class="btn" id="lsNo">やめる</button></div>
+    `);
+    const info = () => { const n = parseLabelSeq($('lsText').value).length; $('lsInfo').textContent = n === list.length ? `${n}人分 ぴったりです` : n < list.length ? `${n}人分です（あと ${list.length - n}人は今の名前のまま）` : `${n}人分です（${n - list.length}人分 多いので、余りは使いません）`; };
+    $('lsText').addEventListener('input', info); info();
+    $('lsNo').onclick = closeModal;
+    $('lsOk').onclick = () => {
+      const labs = parseLabelSeq($('lsText').value);
+      if (!labs.length) return;
+      pushHistory();
+      order.forEach((it, i) => { if (labs[i] != null) it.label = labs[i]; });
+      closeModal(); renderAll();
+      toast(`${Math.min(labs.length, order.length)}人にパート名を入れました`, true);
+    };
+  }
+
   function openFormOut() {
     openModal(`
       <h2>📝 下絵の用紙に書き込んで出す</h2>
@@ -5109,16 +5230,18 @@
       ${infoFieldsHTML()}
       ${paperFieldsHTML()}
       <label class="check"><input type="checkbox" id="prEquip"${opts().equipOut ? ' checked' : ''}> 必要ないす・譜面台などの数（用意する物の表）を入れる</label>
+      <label class="check"><input type="checkbox" id="prRows"${opts().rowsOut ? ' checked' : ''}> 列ごとのいす・譜面台の数を入れる</label>
       <p class="hint small">編成表（人数）と情報欄も入ります。縮尺どおりに印刷するには、印刷の画面で <b>倍率を「100%」（実際のサイズ）</b> にしてください。PDFにしたいときは、印刷の画面で <b>「PDFに保存」</b> をえらびます。</p>
       <div class="modal-actions"><button class="btn primary" id="prGo">🖨 印刷する</button><button class="btn" id="prNo">やめる</button></div>
     `);
-    const extra = () => ({ legend: true, equip: $('prEquip').checked, grid: false, underlay: false });
+    const extra = () => ({ legend: true, equip: $('prEquip').checked, rows: $('prRows').checked, grid: false, underlay: false });
     bindTitleFields();
     bindInfoFields();
     bindPaper(extra);
     paperCheck(extra());
     // 入れる・入れないを覚えておく（画像・PDF の画面とも同じ）
     $('prEquip').onchange = () => { opts().equipOut = $('prEquip').checked; scheduleSave(); paperCheck(extra()); };
+    $('prRows').onchange = () => { opts().rowsOut = $('prRows').checked; scheduleSave(); paperCheck(extra()); };
     $('prNo').onclick = closeModal;
     $('prGo').onclick = () => {
       const r = buildSheet(extra());

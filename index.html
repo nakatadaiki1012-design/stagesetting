@@ -245,6 +245,7 @@
             <button class="btn" data-pick="front" title="図の舞台の前の角（左・右）をタップすると、この配置図の舞台に重なります">⤢ 舞台の前の角に合わせる</button>
             <button class="btn" data-pick="back" title="図の舞台の奥の角（左・右）をタップ">⤡ 舞台の奥の角に合わせる</button>
             <button class="btn" id="btnOvFit" title="図がステージにちょうど入る大きさにします">⬚ ステージに入れる</button>
+            <button class="btn" data-pick="outline" title="図の舞台（反射板の内側など）の角を、順にタップしてなぞると、その形の舞台になります。先に縮尺（長さ）を合わせてください">✏️ 舞台の形をなぞる</button>
           </div>
           <div id="pdfScaleRow" class="row2 hidden">
             <label class="field">図面の縮尺 1 /<input id="pdfScale" type="number" min="10" max="2000" step="10" value="100"></label>
@@ -360,7 +361,7 @@
         <datalist id="partListCtx"><option value="Fl"><option value="Ob"><option value="Cl1"><option value="Cl2"><option value="A.Sx"><option value="T.Sx"><option value="B.Sx"><option value="Hr"><option value="Tp"><option value="Tb"><option value="Euph"><option value="Tuba"><option value="Perc"><option value="Vn1"><option value="Vn2"><option value="Va"><option value="Vc"><option value="Cb"></datalist>
       </div>
     </div>
-    <div class="pick-hint" id="pickHint" hidden><span id="pickHintText"></span><button id="pickCancel">やめる</button></div>
+    <div class="pick-hint" id="pickHint" hidden><span id="pickHintText"></span><button id="pickDone" hidden>できた</button><button id="pickCancel">やめる</button></div>
     <div class="place-hint" id="placeHint" hidden><span id="placeHintText"></span><button id="placeCancel">やめる</button></div>
     <div class="drop-hint" id="dropHint">ここに画像をドロップしてトレース</div>
     <div class="toast" id="toast"></div>
@@ -413,6 +414,9 @@
         <button class="btn" data-act="alignBottom" title="下端にそろえる">⤓</button>
         <button class="btn span3" data-act="distH" title="横方向に等間隔">横に等間隔</button>
         <button class="btn span3" data-act="distV" title="縦方向に等間隔">縦に等間隔</button>
+        <button class="btn span3" data-act="arcRow" title="選んだ人を、指揮者を中心にした弧の上に等間隔で並べ、指揮者の方を向かせます（半径は今の平均。両はしの人の角度はそのまま）">◠ 弧に等間隔</button>
+        <button class="btn span3" data-act="lineRow" title="選んだ物を、いちばん離れた2つを結ぶ線の上に等間隔で並べます（斜めの台の上の一列など）">／ 線の上に等間隔</button>
+        <button class="btn span6" data-act="labelSeq" title="選んだ人に、下手（客席から見て左）から順にパート名を入れます。例：Cl×5, Ob×3, E.H.">🔤 端から順にパート名を入れる</button>
       </div>
       </div>
       <div id="selOps" hidden>

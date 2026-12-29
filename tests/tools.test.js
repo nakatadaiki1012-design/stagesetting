@@ -1,0 +1,96 @@
+// 図面を写すときに使う道具のテスト
+// - ◠ 弧に等間隔：選んだ人が、指揮者から同じ距離・等しい角度で並び、指揮者の方を向く
+// - ／ 線の上に等間隔：いちばん離れた2つを両はしに、斜めの線の上に等間隔
+// - 🔤 端から順にパート名：「Cl×2, Ob, Fl×2」が下手から順に入る。人数が合わないときは知らせる
+// - ✏️ 舞台の形をなぞる：下絵の上で角をタップすると、その形の舞台になる（人・下絵もいっしょにずれる）
+// - 印刷・PDF：「列ごとのいす・譜面台の数」を入れられる
+// 使い方：アプリのフォルダでサーバーを立ててから（例：npx http-server -p 8765 .）
+//   node tests/tools.test.js [http://localhost:8765/index.html]
+let chromium;
+try { ({ chromium } = require('playwright')); } catch (e) { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
+const URL = process.argv[2] || 'http://localhost:8765/index.html';
+
+(async () => {
+  const b = await chromium.launch();
+  const p = await b.newPage({ viewport: { width: 1400, height: 900 } });
+  const errs = [];
+  p.on('pageerror', e => errs.push(e.message));
+  let ng = 0;
+  const check = (ok, msg) => { if (!ok) ng++; console.log((ok ? 'OK ' : 'NG ') + msg); };
+  await p.goto(URL);
+  await p.evaluate(() => { localStorage.clear(); localStorage.setItem('stagesetting.helped', '1'); });
+  await p.reload(); await p.waitForTimeout(800);
+  const load = d => p.evaluate(d => SS.app.load(d), d).then(() => p.waitForTimeout(400));
+  const act = async (name, ids) => { await p.evaluate(ids => SS.app.select(ids), ids); await p.evaluate(n => document.querySelector(`[data-act="${n}"]`).click(), name); await p.waitForTimeout(250); };
+  const items = () => p.evaluate(() => JSON.parse(JSON.stringify(SS.app.doc().items)));
+
+  // 1) 弧に等間隔
+  const pl = (id, x, y, label) => ({ id, type: 'player', label: label || 'Cl', x, y, rot: 0 });
+  await load({ version: 1, stage: { w: 1400, d: 1000, shape: 'rect' }, opts: {}, items: [
+    { id: 'pod', type: 'podium', x: 700, y: 900, rot: 180 },
+    pl('a', 450, 820), pl('b', 560, 640), pl('c', 700, 610), pl('d', 820, 700), pl('e', 960, 860),
+  ] });
+  await act('arcRow', ['a', 'b', 'c', 'd', 'e']);
+  let its = await items();
+  const c = await p.evaluate(() => SS.app.conductor());
+  const ps = its.filter(i => i.type === 'player');
+  const rs = ps.map(i => Math.hypot(i.x - c.x, i.y - c.y)), angs = ps.map(i => Math.atan2(i.x - c.x, c.y - i.y)).sort((a, b) => a - b);
+  const gaps = angs.slice(1).map((a, i) => a - angs[i]);
+  check(Math.max(...rs) - Math.min(...rs) < 1, `弧に並べると指揮者から同じ距離（${rs.map(Math.round)}）`);
+  check(Math.max(...gaps) - Math.min(...gaps) < 0.002, '角度が等間隔');
+  const facing = ps.every(i => { const a = (i.rot * Math.PI) / 180, fx = -Math.sin(a), fy = Math.cos(a), vx = c.x - i.x, vy = c.y - i.y, L = Math.hypot(vx, vy); return (fx * vx + fy * vy) / L > 0.99; });
+  check(facing, 'みんな指揮者の方を向く');
+
+  // 2) 端から順にパート名
+  await p.evaluate(() => SS.app.select(['a', 'b', 'c', 'd', 'e']));
+  await p.evaluate(() => document.querySelector('[data-act="labelSeq"]').click()); await p.waitForTimeout(200);
+  await p.fill('#lsText', 'Cl×2, Ob, Fl×3');
+  check(/多い/.test(await p.textContent('#lsInfo')), '人数より多いと知らせる');
+  await p.fill('#lsText', 'Cl×2, Ob, Fl×2');
+  check(/ぴったり/.test(await p.textContent('#lsInfo')), '人数ぴったりと知らせる');
+  await p.click('#lsOk'); await p.waitForTimeout(200);
+  its = await items();
+  const order = its.filter(i => i.type === 'player').sort((a, b) => Math.atan2(a.x - c.x, c.y - a.y) - Math.atan2(b.x - c.x, c.y - b.y)).map(i => i.label);
+  check(order.join(',') === 'Cl,Cl,Ob,Fl,Fl', `下手から順に入る（${order}）`);
+
+  // 3) 線の上に等間隔（斜め）
+  await load({ version: 1, stage: { w: 1400, d: 1000, shape: 'rect' }, opts: {}, items: [
+    pl('t1', 1100, 300, 'Tuba'), pl('t2', 1150, 420, 'Tuba'), pl('t3', 1110, 470, 'Tuba'), pl('t4', 1200, 700, 'Tuba'),
+  ] });
+  await act('lineRow', ['t1', 't2', 't3', 't4']);
+  its = await items();
+  const L = ['t1', 't2', 't3', 't4'].map(id => its.find(i => i.id === id));
+  const d1 = Math.hypot(L[1].x - L[0].x, L[1].y - L[0].y), d2 = Math.hypot(L[2].x - L[1].x, L[2].y - L[1].y), d3 = Math.hypot(L[3].x - L[2].x, L[3].y - L[2].y);
+  const cross = Math.abs((L[2].x - L[0].x) * (L[3].y - L[0].y) - (L[2].y - L[0].y) * (L[3].x - L[0].x));
+  check(Math.abs(d1 - d2) < 1 && Math.abs(d2 - d3) < 1, `等間隔（${[d1, d2, d3].map(Math.round)}cm）`);
+  check(cross < 200, '一直線に並ぶ');
+  check(L[0].x === 1100 && L[0].y === 300 && L[3].x === 1200 && L[3].y === 700, '両はしは動かない');
+
+  // 4) 舞台の形をなぞる
+  await p.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 400; c.height = 300; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 400, 300);
+    SS.app.load({ version: 1, stage: { w: 1400, d: 1000, shape: 'rect' }, opts: {}, items: [{ id: 'x1', type: 'player', label: 'Fl', x: 700, y: 500, rot: 0 }],
+      underlay: { src: c.toDataURL('image/jpeg'), x: 0, y: 0, w: 1400, h: 1000, rot: 0, opacity: 0.5, pxW: 400, pxH: 300, cmPerPx: 0 } });
+  });
+  await p.waitForTimeout(400);
+  await p.evaluate(() => document.querySelector('[data-pick="outline"]').click()); await p.waitForTimeout(200);
+  check(await p.evaluate(() => !document.getElementById('pickHint').hidden && /角/.test(document.getElementById('pickHintText').textContent)), '「舞台の形をなぞる」で角のタップを待つ');
+  const toScreen = (x, y) => p.evaluate(([x, y]) => { const svg = document.getElementById('canvas'); const m = svg.getScreenCTM(); const g = document.getElementById('layerItems'); const mm = (g && g.getScreenCTM()) || m; const pt = svg.createSVGPoint(); pt.x = x; pt.y = y; const q = pt.matrixTransform(mm); return [q.x, q.y]; }, [x, y]);
+  for (const [x, y] of [[300, 100], [1100, 100], [1300, 900], [100, 900]]) { const s = await toScreen(x, y); await p.mouse.click(s[0], s[1]); await p.waitForTimeout(120); }
+  check(await p.evaluate(() => !document.getElementById('pickDone').hidden), '3つ以上で「できた」が出る');
+  const s0 = await toScreen(300, 100); await p.mouse.click(s0[0], s0[1]); await p.waitForTimeout(300);
+  const st = await p.evaluate(() => { const d = SS.app.doc(); return { st: d.stage, u: { x: d.underlay.x, y: d.underlay.y }, pl: d.items.find(i => i.id === 'x1') }; });
+  check(st.st.shape === 'poly' && st.st.pts.length === 4, `最初の点を押すと完成：角4つの舞台（${JSON.stringify(st.st.pts)}）`);
+  check(Math.abs(st.st.w - 1200) < 15 && Math.abs(st.st.d - 800) < 15, `幅12m・奥行8mになる（${st.st.w}×${st.st.d}）`);
+  check(Math.abs(st.u.x + 100) < 15 && Math.abs(st.pl.x - 600) < 15 && Math.abs(st.pl.y - 400) < 15, '下絵と人も、いっしょにずれる');
+
+  // 5) 列ごとのいす・譜面台
+  const svg = await p.evaluate(() => SS.render.fullSVG(SS.app.doc(), {}, SS.app.conductor(), { rows: true }));
+  const txt = typeof svg === 'string' ? svg : svg.svg;
+  check(/列ごとのいす・譜面台/.test(txt) && /いす 1・譜面台 1/.test(txt), '印刷に「列ごとのいす・譜面台」が入る');
+
+  check(!errs.length, 'エラーなし ' + errs.join(' / '));
+  console.log(ng ? `NG ${ng}件` : 'すべて OK');
+  await b.close();
+  process.exit(ng ? 1 : 0);
+})();
