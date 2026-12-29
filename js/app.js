@@ -992,7 +992,7 @@
     const out = (S.warnMsg ? `<p class="warn-result">${SS.esc(S.warnMsg)}</p>` : '') + (S.warnReauto && auto ? `<button class="btn wide" id="warnReauto">↻ かんたん編成の設定で並べ直す（手で動かした所は元に戻ります）</button>` : '');
     // 入りきらないときは、入る案のカードを先に。確認の一覧は、たたんでおく（カードが舞台を大きくかくさないように）
     const wsHTML = ws.length ? `<h4>確認してほしいところ（${ws.length}件）</h4><button class="btn primary wide" id="warnFix">🔧 自動で直す</button>` : '';
-    const olHTML = !ws.length ? '' : `<ol>${ws.map((w, i) => `<li data-warn="${i}"><span class="wn">${i + 1}</span><span>${SS.esc(w.msg)}</span></li>`).join('')}</ol><p class="small">押すと、その場所を図の上で示します（赤い点線の枠）。</p>`;
+    const olHTML = !ws.length ? '' : `<ol>${ws.map((w, i) => `<li data-warn="${i}"><span class="wn">${i + 1}</span><span>${SS.esc(w.msg)}${w.kind === 'overlap' ? '<button class="btn small" id="warnFixOv" style="display:block;margin-top:4px">🔧 重なりだけ直す（ほかは動かさない）</button>' : ''}</span></li>`).join('')}</ol><p class="small">押すと、その場所を図の上で示します（赤い点線の枠）。</p>`;
     list.innerHTML = bad
       ? fitCardHTML() + `<div id="warnFixOut">${out}</div>` + (ws.length ? `<details class="fold-more warn-fold"><summary>確認してほしいところ（${ws.length}件）</summary><button class="btn wide" id="warnFix">🔧 自動で直す</button>${olHTML}</details>` : '')
       : wsHTML + `<div id="warnFixOut">${out}</div>` + olHTML;
@@ -1000,6 +1000,7 @@
     if ($('warnReauto')) $('warnReauto').onclick = () => { applyAuto({ quiet: true }); const n = SS.checks(doc()).length; S.warnReauto = false; $('warnList').hidden = !n && !fitBad(); warnOut(n ? `並べ直しました（⚠ ${n}件）` : '並べ直しました。⚠ はありません'); };
     list.querySelectorAll('[data-warn]').forEach(li => { li.onclick = () => focusWarn(+li.getAttribute('data-warn')); });
     if ($('warnFix')) $('warnFix').onclick = autoFix;
+    if ($('warnFixOv')) $('warnFixOv').onclick = e => { e.stopPropagation(); fixOverlapOnly(); };
     list.querySelectorAll('[data-fitv]').forEach(b => { b.onclick = () => {
       const v = (fitSuggestions() || [])[+b.getAttribute('data-fitv')];
       if (!v) return;
@@ -1025,6 +1026,133 @@
    * 指揮台の前（床の人ごと奥へ）・舞台奥の通路（前へ）・ひな壇の縁（段に乗せる／降ろす）・重なり（少しずつ離す）・上がり段（段の横に付ける）。
    * 直したあとで ⚠ が増えるときは、元に戻す。直せなかったものは、手で直す場所として残す
    */
+  // 舞台の外（客席・そで）や花道にいる物：自動の手直しでは動かさない
+  function outsideItems(d) {
+    const st = d.stage, tiers = d.items.filter(SS.isPlatform);
+    return d.items.filter(it => it.type !== 'text' && !SS.isPlatform(it) && (it.offstage || onExtension(it) || (!SS.render.insideStage(st, it, 0) && !tiers.some(t => SS.hinaContains(t, it.x, it.y, 0)))));
+  }
+  /**
+   * 重なりだけを直す：重なっている所の、小さいほうの物（楽器と奏者のまとまりごと）を、いちばん近い空いた所へ少しだけずらす。
+   * ほかの物は動かさない。ずらしたあとで ⚠ が増える動かし方はしない。戻り値は動かしたまとまりの数
+   */
+  function fixThingOverlaps(d) {
+    const st = d.stage, R = SS.render;
+    const NOMOVE = new Set(['text', 'cable', 'outlet', 'tap', 'runway', 'podium', 'stairs', 'door', 'hina', ...SS.RISERS]);
+    const all = () => SS.checks(d).reduce((a, w) => a + (w.kind === 'loadin' || w.kind === 'stairs' || w.kind === 'podium' ? 1 : w.spots.length), 0);
+    const ovN = () => (SS.checks(d).find(w => w.kind === 'overlap') || { spots: [] }).spots.length;
+    const out = new Set(outsideItems(d));
+    const tiers = d.items.filter(SS.isPlatform);
+    const tierOf = it => tiers.find(t => SS.hinaContains(t, it.x, it.y, 0)) || null;
+    const boxOf = it => (it.type === 'player' ? { x0: it.x - 26, y0: it.y - 26, x1: it.x + 26, y1: it.y + 26 } : SS.itemAABB(it, {}));
+    const unionBox = u => { const bs = u.map(boxOf); return { x0: Math.min(...bs.map(q => q.x0)), y0: Math.min(...bs.map(q => q.y0)), x1: Math.max(...bs.map(q => q.x1)), y1: Math.max(...bs.map(q => q.y1)) }; };
+    const area = q => (q.x1 - q.x0) * (q.y1 - q.y0);
+    // 向きどおりの四角（奏者は 52cm 角）。斜めに置いた楽器も、外枠ではなく本当の形で空きを調べる
+    const obbOf = (it, dx = 0, dy = 0) => { if (it.type === 'player') return { x: it.x + dx, y: it.y + dy, hw: 26, hh: 26, c: 1, s: 0 }; const z = SS.itemSize(it, {}), a = ((it.rot || 0) * Math.PI) / 180; return { x: it.x + dx, y: it.y + dy, hw: z.w / 2, hh: z.h / 2, c: Math.cos(a), s: Math.sin(a) }; };
+    const obbHit = (p, q, m) => [[p.c, p.s], [-p.s, p.c], [q.c, q.s], [-q.s, q.c]].every(([ax, ay]) => {
+      const proj = r => Math.abs(r.hw * (r.c * ax + r.s * ay)) + Math.abs(r.hh * (-r.s * ax + r.c * ay));
+      return proj(p) + proj(q) + m - Math.abs((q.x - p.x) * ax + (q.y - p.y) * ay) > 0;
+    });
+    const unitHits = (u, dx, dy, list, m) => { const us = u.map(o => obbOf(o, dx, dy)); return list.filter(o => { const ob = obbOf(o); return us.some(x => obbHit(x, ob, m)); }); };
+    const hitM = (a, c, m) => a.x0 < c.x1 + m && a.x1 > c.x0 - m && a.y0 < c.y1 + m && a.y1 > c.y0 - m;
+    // 近い順の動かし方（5cm きざみ、3m まで）
+    const steps = [];
+    for (let dy = -300; dy <= 300; dy += 5) for (let dx = -300; dx <= 300; dx += 5) if ((dx || dy) && Math.hypot(dx, dy) <= 300) steps.push([dx, dy]);
+    steps.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+    let movedN = 0;
+    for (let round = 0; round < 20; round++) {
+      const ov = SS.checks(d).find(w => w.kind === 'overlap');
+      if (!ov) break;
+      const n0 = ovN(), a0 = all();
+      // 重なりにかかわるまとまり（小さい順）
+      const units = [], seen = new Set();
+      d.items.forEach(it => {
+        if (NOMOVE.has(it.type) || out.has(it) || seen.has(it)) return;
+        const u = [it, ...matesOf(it)].filter(o => !NOMOVE.has(o.type));
+        u.forEach(o => seen.add(o));
+        if (u.some(o => out.has(o))) return;
+        if (ov.spots.some(sp => u.some(o => hitM(boxOf(o), sp, -4)))) units.push(u);
+      });
+      units.sort((a, b) => area(unionBox(a)) - area(unionBox(b)));
+      let did = false;
+      // 空いた所へ（maxR cm まで）
+      const freeMove = maxR => { for (const u of units) {
+        const ub = unionBox(u), tier0 = u.map(tierOf);
+        const others = d.items.filter(o => !u.includes(o) && !NOMOVE.has(o.type) && !out.has(o));
+        const tierBoxes = tiers.filter(t => !tier0.includes(t)).map(t => SS.itemAABB(t, {}));
+        let tries = 0;
+        for (const [dx, dy] of steps) {
+          if (Math.hypot(dx, dy) > maxR) break;
+          const q = { x0: ub.x0 + dx, y0: ub.y0 + dy, x1: ub.x1 + dx, y1: ub.y1 + dy };
+          if (![[q.x0, q.y0], [q.x1, q.y0], [q.x0, q.y1], [q.x1, q.y1]].every(([x, y]) => R.insideStage(st, { x, y }, 5))) continue;
+          if (tierBoxes.some(o => hitM(q, o, 4))) continue;
+          if (u.some((o, i) => (tiers.find(t => SS.hinaContains(t, o.x + dx, o.y + dy, 0)) || null) !== tier0[i])) continue;
+          if (unitHits(u, dx, dy, others, 4).length) continue;
+          u.forEach(o => { o.x += dx; o.y += dy; if (Array.isArray(o.pts)) o.pts = o.pts.map(v => (Array.isArray(v) ? [v[0] + dx, v[1] + dy] : { x: v.x + dx, y: v.y + dy })); });
+          if (ovN() < n0 && all() <= a0) { did = true; movedN++; break; }
+          u.forEach(o => { o.x -= dx; o.y -= dy; if (Array.isArray(o.pts)) o.pts = o.pts.map(v => (Array.isArray(v) ? [v[0] - dx, v[1] - dy] : { x: v.x - dx, y: v.y - dy })); });
+          if (++tries >= 25) break; // 空いた所を25か所ためしても ⚠ が減らないなら、このまとまりはあきらめて次へ
+        }
+        if (did) break;
+      } };
+      freeMove(150);
+      // 近くに空いた所がないとき：1m 以内にずらし、そこにある小さい物（1まとまりだけ）を、空いた所へ押し出す
+      if (!did) for (const u of units) {
+        const ub = unionBox(u), tier0 = u.map(tierOf);
+        const movable = d.items.filter(o => !u.includes(o) && !NOMOVE.has(o.type) && !out.has(o));
+        const unitKey = o => o.grp || o.id;
+        const tierBoxes = tiers.filter(t => !tier0.includes(t)).map(t => SS.itemAABB(t, {}));
+        const fixedBoxes = d.items.filter(o => !u.includes(o) && NOMOVE.has(o.type) && !SS.isPlatform(o) && o.type !== 'text' && o.type !== 'runway').map(boxOf);
+        let tries = 0;
+        for (const [dx, dy] of steps) {
+          if (Math.hypot(dx, dy) > 100) break;
+          const q = { x0: ub.x0 + dx, y0: ub.y0 + dy, x1: ub.x1 + dx, y1: ub.y1 + dy };
+          if (![[q.x0, q.y0], [q.x1, q.y0], [q.x0, q.y1], [q.x1, q.y1]].every(([x, y]) => R.insideStage(st, { x, y }, 5))) continue;
+          if (tierBoxes.some(o => hitM(q, o, 4)) || fixedBoxes.some(o => hitM(q, o, 4))) continue;
+          if (u.some((o, i) => (tiers.find(t => SS.hinaContains(t, o.x + dx, o.y + dy, 0)) || null) !== tier0[i])) continue;
+          const hitBy = unitHits(u, dx, dy, movable, 4);
+          const keys = new Set(hitBy.map(unitKey));
+          if (keys.size !== 1) continue;
+          const v = [...new Set(hitBy.flatMap(o => [o, ...matesOf(o)]))].filter(o => !NOMOVE.has(o.type));
+          if (v.some(o => out.has(o)) || area(unionBox(v)) > area(ub)) continue;
+          if (++tries > 40) break;
+          const vb = unionBox(v), vt0 = v.map(tierOf);
+          const others2 = d.items.filter(o => !v.includes(o) && !u.includes(o) && !NOMOVE.has(o.type) && !out.has(o));
+          const uMoved = u.map(o => obbOf(o, dx, dy));
+          let ok = false;
+          const mv = (list, ex, ey) => list.forEach(o => { o.x += ex; o.y += ey; if (Array.isArray(o.pts)) o.pts = o.pts.map(w => (Array.isArray(w) ? [w[0] + ex, w[1] + ey] : { x: w.x + ex, y: w.y + ey })); });
+          for (const [ex, ey] of steps) {
+            if (Math.hypot(ex, ey) > 200) break;
+            const r2 = { x0: vb.x0 + ex, y0: vb.y0 + ey, x1: vb.x1 + ex, y1: vb.y1 + ey };
+            if (![[r2.x0, r2.y0], [r2.x1, r2.y0], [r2.x0, r2.y1], [r2.x1, r2.y1]].every(([x, y]) => R.insideStage(st, { x, y }, 5))) continue;
+            if (tierBoxes.some(o => hitM(r2, o, 4))) continue;
+            if (v.some((o, i) => (tiers.find(t => SS.hinaContains(t, o.x + ex, o.y + ey, 0)) || null) !== vt0[i])) continue;
+            if (unitHits(v, ex, ey, others2, 4).length || v.some(o => uMoved.some(x => obbHit(obbOf(o, ex, ey), x, 4)))) continue;
+            mv(u, dx, dy); mv(v, ex, ey);
+            if (ovN() < n0 && all() <= a0) { ok = true; break; }
+            mv(u, -dx, -dy); mv(v, -ex, -ey);
+            break;
+          }
+          if (ok) { did = true; movedN += 2; break; }
+        }
+        if (did) break;
+      }
+      // それでもだめなら、少し遠く（3m まで）の空いた所へ
+      if (!did) freeMove(300);
+      if (!did) break;
+    }
+    return movedN;
+  }
+  // 「重なりだけ直す」：ほかの所には手をつけない
+  function fixOverlapOnly() {
+    const d = doc();
+    pushHistory();
+    const n0 = (SS.checks(d).find(w => w.kind === 'overlap') || { spots: [] }).spots.length;
+    const m = fixThingOverlaps(d);
+    const n1 = (SS.checks(d).find(w => w.kind === 'overlap') || { spots: [] }).spots.length;
+    renderAll();
+    $('warnList').hidden = !SS.checks(d).length && !fitBad();
+    warnOut(!m ? '空いた所が見つからず、重なりを直せませんでした。赤い枠の所を手で直してください' : `重なり ${n0}か所 → ${n1}か所。${m}つの物を近くの空いた所へ少しずらしました（ほかは動かしていません。「戻す」で元に戻せます）`);
+  }
   function autoFix() {
     // ⚠ の重さ：場所（赤い枠）の数で数える（搬入経路だけは1件で1）。少しでも減った手直しだけを残す
     const d = doc(), count = () => SS.checks(d).reduce((a, w) => a + (w.kind === 'loadin' || w.kind === 'stairs' || w.kind === 'podium' ? 1 : w.spots.length), 0);
@@ -1032,6 +1160,8 @@
     if (!before) return;
     pushHistory();
     const keep = JSON.stringify(d.items);
+    // 客席・そで・花道にいる物は、あとで元の場所に戻す
+    const outPos = new Map(outsideItems(d).map(it => [it.id, { x: it.x, y: it.y, rot: it.rot }]));
     S.sel.clear();
     const st = d.stage, R = SS.render;
     const tiers = () => d.items.filter(SS.isPlatform);
@@ -1170,7 +1300,9 @@
       }
       // ひな壇の縁・舞台からのはみ出し・段が通路にかかる：✨きれいに整えると同じ
       if (has('tieredge') || has('aisle') || has('shell')) attempt(() => tidyAuto(undefined, true));
-      // 重なり：奏者を少しずつ離す。打楽器の楽器が重なるときは、打楽器を並べ直す
+      // 重なり：まず、小さいほうの物を近くの空いた所へ少しだけずらす（ほかは動かさない）
+      if (has('overlap')) attempt(() => fixThingOverlaps(d));
+      // まだ重なるとき：奏者を少しずつ離す。打楽器の楽器が重なるときは、打楽器を並べ直す
       if (has('overlap')) {
         attempt(() => G.fixOverlap(players().filter(it => !onExtension(it)), opts().seatR * 2 + 8));
         const ov = SS.checks(d).find(w => w.kind === 'overlap');
@@ -1204,6 +1336,7 @@
       }
       if (!SS.checks(d).length) break;
     }
+    d.items.forEach(it => { const o = outPos.get(it.id); if (o) Object.assign(it, o); });
     const after = SS.checks(d);
     // 弦楽器がひな壇の縁にかかったまま・人が重なったままのときは、「入りきりません」の案内を出す
     const STR = /^(vn\s*1|vn\s*2|va|vc|cb)$/i;
@@ -3684,7 +3817,15 @@
   });
   bindSetting('stageHouse', 'change', el => {
     const st = doc().stage;
-    if (el.checked) { if (st.house) delete st.house.hide; else st.house = houseRect(st, 400, 200); }
+    if (el.checked) {
+      if (st.house) delete st.house.hide;
+      else {
+        // ホールの一覧に袖・舞台裏の形があり、舞台の形がそのホールのままなら、その形を入れる
+        const h = (SS.HALLS || []).find(x => x.name === doc().hall && x.house);
+        const same = h && h.pts && Array.isArray(st.pts) && st.pts.length === h.pts.length && st.pts.every((v, i) => Math.abs(v[0] - h.pts[i][0] * 100) < 3 && Math.abs(v[1] - h.pts[i][1] * 100) < 3);
+        st.house = same ? { pts: h.house.map(v => [Math.round(v[0] * 100), Math.round(v[1] * 100)]) } : houseRect(st, 400, 200);
+      }
+    }
     else if (st.house) st.house.hide = true;
     renderStage(true); renderSettings(); fitView();
   });

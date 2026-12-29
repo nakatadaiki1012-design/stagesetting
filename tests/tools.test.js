@@ -136,6 +136,29 @@ const URL = process.argv[2] || 'http://localhost:8765/index.html';
   const kw = await p.evaluate(() => { const h = SS.HALLS.find(h => /カルッツ/.test(h.name)); return !!h.house; });
   check(kw, 'カルッツかわさきには、袖・舞台裏の形が入っている');
 
+  // 10) 「重なりだけ直す」：重なった小さい物だけを近くの空いた所へずらし、ほかは動かさない。客席の人は「自動で直す」でも動かさない
+  await load({ version: 1, stage: { w: 1400, d: 1000, shape: 'rect' }, opts: {}, items: [{ id: 'pod', type: 'podium', x: 700, y: 900, rot: 180 },
+    pl('f1', 700, 600, 'Fl'), pl('f2', 800, 600, 'Fl'),
+    { id: 'mx', type: 'marimba43', x: 300, y: 400, rot: 0 }, { id: 'tb', type: 'table', x: 330, y: 420, rot: 0 },
+    pl('bd', 60, 1150, 'Tp')] });
+  const pos = () => p.evaluate(() => Object.fromEntries(SS.app.doc().items.map(i => [i.id, [Math.round(i.x), Math.round(i.y)]])));
+  const p0 = await pos();
+  await p.evaluate(() => { const c = document.getElementById('warnChip'); if (!c.hidden) c.click(); }); await p.waitForTimeout(300);
+  check(!!(await p.$('#warnFixOv')), '重なりがあると「重なりだけ直す」が出る');
+  await p.evaluate(() => document.getElementById('warnFixOv').click()); await p.waitForTimeout(300);
+  const p1 = await pos();
+  const movedIds = Object.keys(p0).filter(k => p0[k][0] !== p1[k][0] || p0[k][1] !== p1[k][1]);
+  const ovLeft = await p.evaluate(() => SS.checks(SS.app.doc()).filter(w => w.kind === 'overlap').length);
+  check(ovLeft === 0 && movedIds.join() === 'tb', `重なりが消え、動いたのは小物台だけ（${movedIds}）`);
+  check(Math.hypot(p1.tb[0] - p0.tb[0], p1.tb[1] - p0.tb[1]) < 150, '小物台は近くへ少しだけ動く');
+  // 「自動で直す」でも、客席の人（バンダ）は動かさない
+  await p.evaluate(() => { const d = SS.app.doc(); d.items.find(i => i.id === 'tb').x = 330; d.items.find(i => i.id === 'tb').y = 420; d.items.find(i => i.id === 'f2').x = 720; });
+  await p.evaluate(() => SS.app.load(JSON.parse(JSON.stringify(SS.app.doc())))); await p.waitForTimeout(300);
+  await p.evaluate(() => { const c = document.getElementById('warnChip'); if (document.getElementById('warnList').hidden) c.click(); }); await p.waitForTimeout(300);
+  await p.evaluate(() => document.getElementById('warnFix').click()); await p.waitForTimeout(500);
+  const p2 = await pos();
+  check(p2.bd[0] === p0.bd[0] && p2.bd[1] === p0.bd[1], '「自動で直す」でも、客席のバンダは動かない');
+
   check(!errs.length, 'エラーなし ' + errs.join(' / '));
   console.log(ng ? `NG ${ng}件` : 'すべて OK');
   await b.close();
