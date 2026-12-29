@@ -223,8 +223,10 @@ window.SS = window.SS || {};
       const EDGE = 100, AUDIO = new Set(['mic', 'micTall', 'monitor', 'podium', 'stairs']);
       const onExt = it => (fg.pit && inBox(it, fg.pit)) || (fg.hanamichi && inBox(it, fg.hanamichi)) || (doc.runways.length > 0 && SS.onRunway(doc.runways, it));
       const bad = items.filter(it => {
-        if (AUDIO.has(it.type) || PLATFORM.has(it.type) || onExt(it)) return false;
+        if (AUDIO.has(it.type) || PLATFORM.has(it.type) || onExt(it) || it.offstage) return false;
         const b = bx.get(it);
+        // まるごと舞台の外（客席のバンダ・そで）に置いた物は、わざと置いたものとして数えない
+        if ([[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]].every(([x, y]) => !R().insideStage(st, { x, y }, -2))) return false;
         const fr = Math.min(R().frontAt(st, b.x0), R().frontAt(st, b.x1), R().frontAt(st, (b.x0 + b.x1) / 2));
         return fr - b.y1 < EDGE - 1 && b.y1 < fr + 400; // 舞台の外（客席）に置いた物はここでは数えない
       });

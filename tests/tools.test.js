@@ -84,10 +84,23 @@ const URL = process.argv[2] || 'http://localhost:8765/index.html';
   check(Math.abs(st.st.w - 1200) < 15 && Math.abs(st.st.d - 800) < 15, `幅12m・奥行8mになる（${st.st.w}×${st.st.d}）`);
   check(Math.abs(st.u.x + 100) < 15 && Math.abs(st.pl.x - 600) < 15 && Math.abs(st.pl.y - 400) < 15, '下絵と人も、いっしょにずれる');
 
-  // 5) 列ごとのいす・譜面台
+  // 5) 空き席（いす＋譜面台）：奏者から見て右どなりに1組、いっしょに動く。いす・譜面台の数に入る
+  await load({ version: 1, stage: { w: 1400, d: 1000, shape: 'rect' }, opts: {}, items: [{ id: 'pod', type: 'podium', x: 700, y: 900, rot: 180 }, pl('s1', 700, 500, 'Hr')] });
+  const n0 = await p.evaluate(() => SS.equipmentSummary(SS.app.doc().items).filter(e => e.key === 'chair' || e.key === 'stand').map(e => e.n));
+  await p.evaluate(() => SS.app.select(['s1'])); await p.waitForTimeout(200);
+  await p.click('#propSeatR'); await p.waitForTimeout(200);
+  its = await items();
+  const ch = its.find(i => i.type === 'chair'), sd = its.find(i => i.type === 'stand'), s1 = its.find(i => i.id === 's1');
+  check(ch && sd && ch.grp && ch.grp === sd.grp, '空き席：いすと譜面台が1組で置かれ、いっしょに動く');
+  check(ch && ch.x < s1.x - 60 && Math.abs(ch.y - s1.y) < 1, `奏者から見て右どなり（客席を向いた人なので舞台の左側）に置かれる（x の差 ${ch && Math.round(ch.x - s1.x)}）`);
+  check(sd && sd.y > ch.y, '譜面台は、いすの前');
+  const n1 = await p.evaluate(() => SS.equipmentSummary(SS.app.doc().items).filter(e => e.key === 'chair' || e.key === 'stand').map(e => e.n));
+  check(n1[0] === n0[0] + 1 && n1[1] === n0[1] + 1, `いすと譜面台の数が1つずつ増える（${n0} → ${n1}）`);
+
+  // 6) 列ごとのいす・譜面台
   const svg = await p.evaluate(() => SS.render.fullSVG(SS.app.doc(), {}, SS.app.conductor(), { rows: true }));
   const txt = typeof svg === 'string' ? svg : svg.svg;
-  check(/列ごとのいす・譜面台/.test(txt) && /いす 1・譜面台 1/.test(txt), '印刷に「列ごとのいす・譜面台」が入る');
+  check(/列ごとのいす・譜面台/.test(txt) && /いす\d+・譜面台\d+/.test(txt), '印刷に「列ごとのいす・譜面台」が入る');
 
   check(!errs.length, 'エラーなし ' + errs.join(' / '));
   console.log(ng ? `NG ${ng}件` : 'すべて OK');

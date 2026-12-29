@@ -1112,12 +1112,15 @@ window.SS = window.SS || {};
       const fc = R.formCounts(doc);
       const keys = Object.keys(fc).filter(k2 => fc[k2] && typeof fc[k2] === 'object' && (fc[k2].c || fc[k2].s));
       const ord = k2 => (/^hina/.test(k2) ? 0 : /^floor/.test(k2) ? 1000 + +k2.slice(5) : k2 === 'perc' ? 5000 : 6000);
-      const nameOf = k2 => { if (/^hina/.test(k2)) { const n = k2.slice(4); return /^\d+$/.test(n) ? `ひな壇${n}段目` : `ひな壇${n}`; } if (/^floor/.test(k2)) return +k2.slice(5) === 1 ? '床 最前列' : `床 ${k2.slice(5)}列目`; return k2 === 'perc' ? '打楽器' : '舞台の外'; };
-      keys.sort((a2, b2) => ord(a2) - ord(b2) || (a2 < b2 ? 1 : -1));
+      // ひな壇は、記号だけだと分かりにくいので高さも書く（高い段から順に）
+      const hno2 = SS.hinaNumbers ? SS.hinaNumbers(doc.items) : new Map();
+      const hgtOf = n => { const t = doc.items.find(it => it.type === 'hina' && String(hno2.get(it)) === n); return t ? Math.round(t.hgt || 0) : 0; };
+      const nameOf = k2 => { if (/^hina/.test(k2)) { const n = k2.slice(4), h = hgtOf(n); return (/^\d+$/.test(n) ? `ひな壇${n}段目` : `ひな壇${n}`) + (h ? `（${h}cm）` : ''); } if (/^floor/.test(k2)) return +k2.slice(5) === 1 ? '床 最前列' : `床 ${k2.slice(5)}列目`; return k2 === 'perc' ? '打楽器' : '舞台の外'; };
+      keys.sort((a2, b2) => ord(a2) - ord(b2) || (/^hina/.test(a2) ? hgtOf(b2.slice(4)) - hgtOf(a2.slice(4)) : 0) || (a2 < b2 ? 1 : -1));
       if (keys.length) {
         if (!legendItems.length) legendItems.title = '列ごとのいす・譜面台';
         else legendItems.push({ text: '列ごとのいす・譜面台：', plain: true, bold: true, wide: true });
-        keys.forEach(k2 => legendItems.push({ text: `${nameOf(k2)}：いす ${fc[k2].c}・譜面台 ${fc[k2].s}`, plain: true, wide: true }));
+        keys.forEach(k2 => legendItems.push({ text: `${nameOf(k2)} いす${fc[k2].c}・譜面台${fc[k2].s}`, plain: true, wide: true }));
       }
     }
     const cellW = 25, lfs = 3, lrow = 4.6;

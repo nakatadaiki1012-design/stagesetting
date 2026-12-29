@@ -3202,6 +3202,7 @@
         // もう1本の譜面台・うしろの椅子（打楽器の持ち替え用など）。足した物は、この人といっしょに動く
         h += `<div class="row2" style="margin-top:6px"><button class="btn" id="propStandR" title="この人の譜面台の、奏者から見て右どなりに、もう1本置きます">＋ 譜面台（右に）</button><button class="btn" id="propStandL" title="この人の譜面台の、奏者から見て左どなりに、もう1本置きます">＋ 譜面台（左に）</button></div>`;
         h += `<button class="btn wide" id="propChairBack" title="この人のうしろに椅子を1つ置きます（ティンパニなど、立って演奏する人の休む用）">＋ うしろに椅子を置く</button>`;
+        h += `<div class="row2"><button class="btn" id="propSeatR" title="この人の右どなり（奏者から見て）に、人のいない席（いす＋譜面台）を1組置きます。アンコールの追加・欠席の人の席など">＋ 空き席（右に）</button><button class="btn" id="propSeatL" title="この人の左どなり（奏者から見て）に、人のいない席（いす＋譜面台）を1組置きます">＋ 空き席（左に）</button></div>`;
       }
     }
     // 入れ替える2人：選んだ物（楽器でもよい）の奏者がちょうど2人のとき
@@ -3290,6 +3291,19 @@
     };
     if ($('propStandR')) $('propStandR').onclick = () => sideStand(-1);
     if ($('propStandL')) $('propStandL').onclick = () => sideStand(1);
+    // 空き席：となり（奏者から見て右は -(cosθ, sinθ)）に、いす＋譜面台を1組（いっしょに動く）
+    const emptySeat = sign => {
+      const a = ((one.rot || 0) * Math.PI) / 180, d = 80 * sign, ex = Math.cos(a) * d, ey = Math.sin(a) * d;
+      const q = SS.standPoint(one, renderOpts()), g = 'g' + newId();
+      pushHistory();
+      const ch = { id: newId(), type: 'chair', x: Math.round((one.x + ex) * 10) / 10, y: Math.round((one.y + ey) * 10) / 10, rot: Math.round(one.rot || 0), grp: g };
+      const st = { id: newId(), type: 'stand', x: Math.round((q.x + ex) * 10) / 10, y: Math.round((q.y + ey) * 10) / 10, rot: Math.round(one.rot || 0), grp: g };
+      doc().items.push(ch, st);
+      render(); renderCounts(); renderProps();
+      toast(`${sign < 0 ? '右' : '左'}どなりに空き席（いす＋譜面台）を置きました。いすと譜面台はいっしょに動きます`, true);
+    };
+    if ($('propSeatR')) $('propSeatR').onclick = () => emptySeat(-1);
+    if ($('propSeatL')) $('propSeatL').onclick = () => emptySeat(1);
     if ($('propChairBack')) $('propChairBack').onclick = () => {
       const a = ((one.rot || 0) * Math.PI) / 180;
       addNear('chair', one.x + Math.sin(a) * 75, one.y - Math.cos(a) * 75, one.rot, 'うしろに椅子を置きました。ドラッグで動かせます');
