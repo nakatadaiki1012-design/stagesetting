@@ -1345,7 +1345,7 @@
     if (S.pick) {
       const tg = pickTargets(S.pick.kind);
       if (tg) tg.forEach((q, i) => { s += `<circle cx="${q.x}" cy="${q.y}" r="${14 / k}" fill="none" stroke="#e8467c" stroke-width="${3 / k}" stroke-dasharray="${5 / k}"/><text x="${q.x}" y="${q.y - 22 / k}" text-anchor="middle" font-size="${13 / k}" font-weight="700" fill="#e8467c">${i + 1}</text>`; });
-      if (S.pick.kind === 'outline' && S.pick.pts.length > 1) s += `<path d="M${S.pick.pts.map(q => q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join('L')}" fill="none" stroke="#2f6fde" stroke-width="${2.5 / k}" stroke-dasharray="${8 / k} ${5 / k}"/>`;
+      if ((S.pick.kind === 'outline' || S.pick.kind === 'house') && S.pick.pts.length > 1) s += `<path d="M${S.pick.pts.map(q => q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join('L')}" fill="none" stroke="#2f6fde" stroke-width="${2.5 / k}" stroke-dasharray="${8 / k} ${5 / k}"/>`;
       S.pick.pts.forEach((q, i) => { s += `<circle cx="${q.x}" cy="${q.y}" r="${9 / k}" fill="#2f6fde" stroke="#fff" stroke-width="${2.5 / k}"/><text x="${q.x}" y="${q.y - 16 / k}" text-anchor="middle" font-size="${13 / k}" font-weight="700" fill="#2f6fde" stroke="#fff" stroke-width="${3 / k}" paint-order="stroke">${i + 1}</text>`; });
     }
     if (drag && drag.guides) {
@@ -1423,6 +1423,8 @@
     let dx1 = -Infinity;
     doc().items.filter(it => it.type === 'door' || it.offstage).forEach(it => { const b = SS.itemAABB(it, {}); x0 = Math.min(x0, b.x0 - 30); y0 = Math.min(y0, b.y0 - 30); y1 = Math.max(y1, b.y1 + 30); dx1 = Math.max(dx1, b.x1 + 30); });
     if (dx1 > x1 - 40) x1 = Math.max(x1, x0 + ((dx1 - x0) * r.width) / (r.width - 70)); // 右は画面の右のボタン（約70px）に隠れないように
+    // 舞台袖・舞台裏を出しているときは、そこまで入るように
+    if (SS.render.houseShown(st)) { const hb = SS.render.houseBounds(st); x0 = Math.min(x0, hb.x0 - 30); y0 = Math.min(y0, hb.y0 - 30 - 40 / kk); x1 = Math.max(x1, hb.x1 + 30); y1 = Math.max(y1, hb.y1 + 30); }
     if (extra) { x0 = Math.min(x0, extra.x0 - 30); y0 = Math.min(y0, extra.y0 - 30); x1 = Math.max(x1, extra.x1 + 30); y1 = Math.max(y1, extra.y1 + 30); }
     const k = Math.min(r.width / (x1 - x0), (r.height - 60) / (y1 - y0));
     S.view.k = k;
@@ -3208,6 +3210,9 @@
     // 入れ替える2人：選んだ物（楽器でもよい）の奏者がちょうど2人のとき
     const swapPair = [...new Set(sel.map(it => (it.type === 'player' ? it : matesOf(it).filter(o => o.type === 'player').length === 1 ? matesOf(it).find(o => o.type === 'player') : null)))];
     const canSwap = swapPair.length === 2 && swapPair.every(Boolean) && !(swapPair[0].grp && swapPair[0].grp === swapPair[1].grp);
+    // 舞台の外（客席・通路）に置いた人の足もとに花道を敷く
+    const outside = sel.filter(it => !['runway', 'text', 'hina'].includes(it.type) && !SS.render.insideStage(doc().stage, it, 0) && !(SS.onRunway && SS.onRunway(doc().items, it)));
+    if (outside.some(it => it.type === 'player')) h += `<button class="btn wide" id="propRunway" style="margin-top:6px" title="選んだ人（舞台の外にいる人）の足もとに、舞台までつながる花道（張り出し）を敷きます。客席のバンダなど">＋ 足もとに花道を敷く</button>`;
     if (canSwap) h += `<button class="btn wide" id="propSwap" style="margin-top:6px" title="${SS.esc(swapPair[0].label || '')} と ${SS.esc(swapPair[1].label || '')} の場所と向きを入れ替えます。いっしょに動く楽器・譜面台も、まとめて入れ替わります">⇄ 2人の場所を入れ替える（楽器ごと）</button>`;
     if (one && ['mic', 'micTall', 'monitor'].includes(one.type)) {
       h += `<p class="hint small" style="margin:6px 0 4px">ケーブルの通り道を、舞台袖まで線で描きます。</p><div class="row2"><button class="btn" id="propCableL">← 下手の袖へ</button><button class="btn" id="propCableR">上手の袖へ →</button></div>`;
@@ -3301,6 +3306,14 @@
       doc().items.push(ch, st);
       render(); renderCounts(); renderProps();
       toast(`${sign < 0 ? '右' : '左'}どなりに空き席（いす＋譜面台）を置きました。いすと譜面台はいっしょに動きます`, true);
+    };
+    if ($('propRunway')) $('propRunway').onclick = () => {
+      const r = runwayUnder(sel);
+      if (!r) return toast('花道を敷けませんでした（舞台から離れすぎています）');
+      pushHistory();
+      doc().items.unshift(r);
+      render(); renderCounts(); renderProps();
+      toast('足もとに花道を敷きました。ふちの丸で長さ・幅を変えられます', true);
     };
     if ($('propSeatR')) $('propSeatR').onclick = () => emptySeat(-1);
     if ($('propSeatL')) $('propSeatL').onclick = () => emptySeat(1);
@@ -3543,6 +3556,18 @@
     if (document.activeElement !== $('stageD')) $('stageD').value = d.stage.d / 100;
     $('stageShape').value = d.stage.shape || 'rect';
     $('stageBWWrap').hidden = !['shell', 'arc', 'round'].includes(d.stage.shape);
+    // 舞台袖・舞台裏
+    {
+      const st = d.stage, on = SS.render.houseShown(st);
+      $('stageHouse').checked = on; $('stageHouseWrap').hidden = !on;
+      if (on) {
+        const hb = SS.render.houseBounds(st), poly = SS.render.stagePoly(st);
+        const wing = Math.max(0, Math.min(...poly.map(v => v[0])) - hb.x0), back = Math.max(0, Math.min(...poly.map(v => v[1])) - hb.y0);
+        if (document.activeElement !== $('houseWing')) $('houseWing').value = Math.round(wing / 10) / 10;
+        if (document.activeElement !== $('houseBack')) $('houseBack').value = Math.round(back / 10) / 10;
+        $('houseNote').textContent = st.house.est ? '目安の大きさです。ホールの舞台図面で確かめて直してください（下絵があれば「✏️ 袖・舞台裏の壁をなぞる」でも作れます）。' : st.house.traced ? '下絵の図面からなぞった形です。' : 'ホールの舞台図面から読み取った形です。数を変えると、四角い目安の形になります。';
+      }
+    }
     $('stageSagWrap').hidden = d.stage.shape !== 'arc';
     if (document.activeElement !== $('stageSag')) $('stageSag').value = Math.round(SS.render.arcSag(d.stage)) / 100;
     if (document.activeElement !== $('stageBW')) $('stageBW').value = Math.round(SS.render.backWidth(d.stage)) / 100;
@@ -3563,6 +3588,48 @@
     if (document.activeElement !== $('stagePodiumGap')) $('stagePodiumGap').value = SS.auto.podiumGapOf(d.stage);
     renderFixtures();
     syncArcCurve();
+  }
+  // 選んだ人（とその譜面台・楽器）の足もとに敷く花道。人の並びの向きに長くして、舞台の縁までのばす
+  function runwayUnder(sel) {
+    const all = [...new Set(sel.flatMap(it => [it, ...matesOf(it)]))].filter(it => !['runway', 'text', 'hina'].includes(it.type));
+    const pts = [];
+    all.forEach(it => { const b = SS.itemAABB(it, {}); pts.push([b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]); });
+    const ps = all.filter(it => it.type === 'player');
+    if (!pts.length || !ps.length) return null;
+    // 並びの向き（人が2人以上なら、いちばん長くのびる向き。1人なら舞台の前の縁に直角）
+    let ang = 0;
+    if (ps.length >= 2) {
+      const mx = ps.reduce((a, p) => a + p.x, 0) / ps.length, my = ps.reduce((a, p) => a + p.y, 0) / ps.length;
+      let sxx = 0, syy = 0, sxy = 0; ps.forEach(p => { sxx += (p.x - mx) ** 2; syy += (p.y - my) ** 2; sxy += (p.x - mx) * (p.y - my); });
+      ang = 0.5 * Math.atan2(2 * sxy, sxx - syy); // 長い向き（x軸から）
+      ang = ang - Math.PI / 2; // 花道の長さ（縦）をその向きに
+    }
+    const ux = -Math.sin(ang), uy = Math.cos(ang), vx = Math.cos(ang), vy = Math.sin(ang); // u：長さの向き、v：幅の向き
+    const pu = pts.map(([x, y]) => x * ux + y * uy), pv = pts.map(([x, y]) => x * vx + y * vy);
+    const pad = 30;
+    let u0 = Math.min(...pu) - pad, u1 = Math.max(...pu) + pad;
+    const v0 = Math.min(...pv) - pad, v1 = Math.max(...pv) + pad, vc = (v0 + v1) / 2;
+    const at = u => ({ x: u * ux + vc * vx, y: u * uy + vc * vy });
+    const st = doc().stage;
+    // 舞台に近いほうの端を、舞台の縁に届くまでのばす（10m まで）
+    const inS = q => SS.render.insideStage(st, q, -1);
+    const dirToStage = Math.hypot(at(u0).x - st.w / 2, at(u0).y - SS.render.frontY(st) / 2) < Math.hypot(at(u1).x - st.w / 2, at(u1).y - SS.render.frontY(st) / 2) ? -1 : 1;
+    let n = 0;
+    if (dirToStage < 0) { while (!inS(at(u0)) && n++ < 100) u0 -= 10; } else { while (!inS(at(u1)) && n++ < 100) u1 += 10; }
+    if (n > 100) return null;
+    if (dirToStage < 0) u0 -= 20; else u1 += 20; // 少し舞台に重ねる
+    const c = at((u0 + u1) / 2);
+    return { id: newId(), type: 'runway', x: Math.round(c.x), y: Math.round(c.y), w: Math.round(v1 - v0), h: Math.round(u1 - u0), rot: Math.round((ang * 180) / Math.PI), label: '花道' };
+  }
+  // 袖・舞台裏の目安の四角（袖の幅・裏の奥行から）。前は舞台の前の角の高さまで
+  function houseRect(st, wing, back) {
+    const poly = SS.render.stagePoly(st);
+    const x0 = Math.min(...poly.map(v => v[0])) - wing, x1 = Math.max(...poly.map(v => v[0])) + wing, y0 = Math.min(...poly.map(v => v[1])) - back;
+    // 前のはし：舞台がいちばん広くなる所（ふつうは前の角。プロセニアムの線）
+    const yf = SS.render.frontY(st);
+    let yb = yf, bestW = -1;
+    for (let y = 0; y <= yf; y += 10) { const r = SS.render.xRange(st, y), wd = r[1] - r[0]; if (wd >= bestW - 0.5) { bestW = wd; yb = y; } }
+    return { pts: [[x0, y0], [x1, y0], [x1, yb], [x0, yb]].map(v => [Math.round(v[0]), Math.round(v[1])]), est: true };
   }
   function bindSetting(id, ev, fn) {
     const el = $(id);
@@ -3615,6 +3682,18 @@
     if (el.value === 'arc' && st.sag == null) st.sag = Math.round(st.w * 0.08);
     renderSettings();
   });
+  bindSetting('stageHouse', 'change', el => {
+    const st = doc().stage;
+    if (el.checked) { if (st.house) delete st.house.hide; else st.house = houseRect(st, 400, 200); }
+    else if (st.house) st.house.hide = true;
+    renderStage(true); renderSettings(); fitView();
+  });
+  ['houseWing', 'houseBack'].forEach(id => bindSetting(id, 'change', () => {
+    const st = doc().stage, w = +$('houseWing').value, bk = +$('houseBack').value;
+    if (!(w >= 0 && bk >= 0)) return;
+    st.house = houseRect(st, w * 100, bk * 100);
+    renderStage(true); renderSettings(); fitView();
+  }));
   bindSetting('stageSag', 'change', el => { const v = +el.value; if (v >= 0) { const st = doc().stage, yc = st.d - SS.render.arcSag(st); st.sag = Math.round(v * 100); st.d = Math.round(yc + st.sag); doc().hall = ''; updateHallNote(); } });
   bindSetting('stageBW', 'change', el => { const v = +el.value; if (v >= 2) { doc().stage.bw = Math.min(doc().stage.w, Math.round(v * 100)); doc().hall = ''; updateHallNote(); } });
   bindSetting('optNames', 'change', el => { opts().showNames = el.checked; });
@@ -4134,15 +4213,22 @@
   // 舞台の形をなぞる：角を順にタップ。最初の点をもう一度押すか「できた」で完成
   function finishOutline() {
     const P = S.pick; if (!P) return;
-    const pts = P.pts.slice();
+    const pts = P.pts.slice(), kind = P.kind;
     endPick();
     if (pts.length < 3) return toast('角を3つ以上タップしてください');
+    if (kind === 'house') {
+      pushHistory();
+      doc().stage.house = { pts: pts.map(p => [Math.round(p.x), Math.round(p.y)]), traced: true };
+      renderStage(true); renderAll(); fitView();
+      return toast(`舞台全体（袖・舞台裏）の形を、なぞった形（角 ${pts.length}つ）にしました`, true);
+    }
     const x0 = Math.min(...pts.map(p => p.x)), y0 = Math.min(...pts.map(p => p.y));
     const W = Math.max(...pts.map(p => p.x)) - x0, D = Math.max(...pts.map(p => p.y)) - y0;
     if (W < 100 || D < 100) return toast('舞台が小さすぎます（1m 未満）。縮尺を合わせてから、もう一度どうぞ');
     pushHistory();
     // 舞台の左上が (0,0) になるよう、図・人・物をいっしょにずらす
     const u = doc().underlay; if (u) { u.x -= x0; u.y -= y0; }
+    if (doc().stage.house) doc().stage.house.pts = doc().stage.house.pts.map(v => [v[0] - x0, v[1] - y0]);
     doc().items.forEach(it => { it.x -= x0; it.y -= y0; if (Array.isArray(it.pts)) it.pts = it.pts.map(q => (Array.isArray(q) ? [q[0] - x0, q[1] - y0] : Object.assign({}, q, { x: q.x - x0, y: q.y - y0 }))); });
     const st = doc().stage;
     st.shape = 'poly'; st.w = Math.round(W); st.d = Math.round(D);
@@ -4154,12 +4240,12 @@
   }
   function pickStep() {
     const P = S.pick; if (!P) return;
-    if (P.kind === 'outline') {
+    if (P.kind === 'outline' || P.kind === 'house') {
       const n = P.pts.length;
       // 最初の点の近くを押したら完成
       if (n >= 4) { const a = P.pts[0], b = P.pts[n - 1]; if (Math.hypot(a.x - b.x, a.y - b.y) < 24 / S.view.k) { P.pts.pop(); return finishOutline(); } }
       $('pickHint').hidden = false; $('pickDone').hidden = n < 3;
-      $('pickHintText').innerHTML = n ? `角 ${n}つ：次の<b>角</b>をタップ（最初の点をもう一度押すか「できた」で完成）` : '図の舞台の<b>角</b>を、ぐるりと順にタップ（奥の左の角からがおすすめ）';
+      $('pickHintText').innerHTML = n ? `角 ${n}つ：次の<b>角</b>をタップ（最初の点をもう一度押すか「できた」で完成）` : P.kind === 'house' ? '図の<b>袖・舞台裏の壁の角</b>（舞台全体の床の角）を、ぐるりと順にタップ' : '図の舞台の<b>角</b>を、ぐるりと順にタップ（奥の左の角からがおすすめ）';
       renderOverlay();
       return;
     }
@@ -5888,6 +5974,8 @@
       doc().stage.shape = h.shape || 'shell';
       if (h.pts) { doc().stage.pts = h.pts.map(p => [Math.round(p[0] * 100), Math.round(p[1] * 100)]); doc().stage.bw = Math.round(SS.render.backWidth(doc().stage)); } else delete doc().stage.pts;
       if (h.sag != null) doc().stage.sag = Math.round(h.sag * 100); else delete doc().stage.sag;
+      // 舞台全体（袖・舞台裏）の形があるホール
+      if (h.house) doc().stage.house = { pts: h.house.map(p => [Math.round(p[0] * 100), Math.round(p[1] * 100)]) }; else delete doc().stage.house;
       // 指揮台の位置が決まっているホール（前舞台があり、指揮台はプロセニアムの線の上など）
       if (h.podiumGap != null) doc().stage.podiumGap = Math.round(h.podiumGap * 100);
       // ホールの設備：データがあるホールだけ入れる（分からない値は作らない）。前のホールの設備は消す

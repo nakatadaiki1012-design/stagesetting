@@ -102,6 +102,40 @@ const URL = process.argv[2] || 'http://localhost:8765/index.html';
   const txt = typeof svg === 'string' ? svg : svg.svg;
   check(/列ごとのいす・譜面台/.test(txt) && /いす\d+・譜面台\d+/.test(txt), '印刷に「列ごとのいす・譜面台」が入る');
 
+  // 7) 客席の人の足もとに花道を敷く：花道の上の人は「舞台の外」ではなく「花道」に数え、縁の警告に出ない
+  await load({ version: 1, stage: { w: 1400, d: 1000, shape: 'rect' }, opts: {}, items: [{ id: 'pod', type: 'podium', x: 700, y: 900, rot: 180 }, pl('b1', 60, 1100, 'Tp'), pl('b2', 70, 1180, 'Tp'), pl('b3', 80, 1260, 'Tp')] });
+  await p.evaluate(() => SS.app.select(['b1', 'b2', 'b3'])); await p.waitForTimeout(200);
+  check(!!(await p.$('#propRunway')), '舞台の外の人を選ぶと「足もとに花道を敷く」が出る');
+  await p.click('#propRunway'); await p.waitForTimeout(200);
+  const rw = await p.evaluate(() => { const d = SS.app.doc(), r = d.items.find(i => i.type === 'runway'); return { r, on: ['b1', 'b2', 'b3'].every(id => SS.onRunway(d.items, d.items.find(i => i.id === id))), fc: SS.render.formCounts(d), w: SS.checks(d).map(w => w.kind) }; });
+  check(rw.r && rw.on, `3人とも花道の上に乗る（${JSON.stringify(rw.r)}）`);
+  check(rw.r && rw.r.y - rw.r.h / 2 < 1000, '花道は舞台の縁までつながる');
+  check(rw.fc.runway && rw.fc.runway.c === 3 && !rw.fc.off, '数は「花道」に入る');
+  check(!rw.w.includes('edge'), '花道の人は縁の警告に出ない');
+
+  // 8) 打楽器奏者の譜面台は、自分の楽器の上にかかっても重なりにしない（ほかの楽器とは重なりにする）
+  await load({ version: 1, stage: { w: 1400, d: 1000, shape: 'rect' }, opts: {}, items: [{ id: 'pod', type: 'podium', x: 700, y: 900, rot: 180 },
+    { id: 'pp', type: 'player', label: 'Perc', x: 300, y: 300, rot: 0, grp: 'g1' }, { id: 'mx', type: 'xylo', x: 300, y: 370, rot: 0, grp: 'g1' }] });
+  let ov = await p.evaluate(() => SS.checks(SS.app.doc()).filter(w => w.kind === 'overlap').length);
+  check(ov === 0, '打楽器奏者の譜面台と自分の楽器は、重なりにしない');
+  await p.evaluate(() => { const d = SS.app.doc(); d.items.push({ id: 'm2', type: 'vib', x: 340, y: 390, rot: 0 }); });
+  ov = await p.evaluate(() => SS.checks(SS.app.doc()).filter(w => w.kind === 'overlap').length);
+  check(ov === 1, '楽器どうしが重なれば、重なりに出る');
+
+  // 9) 舞台袖・舞台裏：設定でつけると灰色の床と「下手袖」「上手袖」が出る。ホールの一覧に形があれば入る
+  await load({ version: 1, stage: { w: 1400, d: 1000, bw: 1000, shape: 'shell' }, opts: {}, items: [] });
+  await p.evaluate(() => { const c = document.getElementById('stageHouse'); c.checked = true; c.dispatchEvent(new Event('change')); }); await p.waitForTimeout(300);
+  const hs = await p.evaluate(() => ({ h: SS.app.doc().stage.house, svg: document.getElementById('canvas').innerHTML, w: document.getElementById('houseWing').value }));
+  check(hs.h && hs.h.pts.length === 4 && /下手袖/.test(hs.svg) && /上手袖/.test(hs.svg), '袖・舞台裏を表示すると、下手袖・上手袖が出る');
+  check(hs.w === '4', `袖の幅は、はじめ4m（${hs.w}）`);
+  await p.evaluate(() => { const e = document.getElementById('houseWing'); e.value = '6'; e.dispatchEvent(new Event('change')); }); await p.waitForTimeout(200);
+  const hx = await p.evaluate(() => Math.min(...SS.app.doc().stage.house.pts.map(v => v[0])));
+  check(hx === -600, `袖の幅を6mにすると、左の壁が舞台の6m外（${hx}）`);
+  await p.evaluate(() => { const c = document.getElementById('stageHouse'); c.checked = false; c.dispatchEvent(new Event('change')); }); await p.waitForTimeout(200);
+  check(!(await p.evaluate(() => /下手袖/.test(document.getElementById('canvas').innerHTML))), '表示を消すと出なくなる');
+  const kw = await p.evaluate(() => { const h = SS.HALLS.find(h => /カルッツ/.test(h.name)); return !!h.house; });
+  check(kw, 'カルッツかわさきには、袖・舞台裏の形が入っている');
+
   check(!errs.length, 'エラーなし ' + errs.join(' / '));
   console.log(ng ? `NG ${ng}件` : 'すべて OK');
   await b.close();

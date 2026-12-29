@@ -218,10 +218,26 @@ window.SS = window.SS || {};
 
   // grid：方眼の間隔（cm）。0／false で表示しない（true は 50cm）
   // 舞台図の慣例どおり、線は「舞台の中心線」と「舞台の前のふち」から数える（1.82m＝1間＝平台の6尺）
+  // 舞台全体（袖・舞台裏を含む床）：stage.house.pts（cm）。演奏する舞台のまわりに灰色で描き、袖・奥に名前を書く
+  R.houseShown = st => !!(st && st.house && Array.isArray(st.house.pts) && st.house.pts.length >= 3 && !st.house.hide);
+  R.houseBounds = st => { const q = st.house.pts; return { x0: Math.min(...q.map(v => v[0])), y0: Math.min(...q.map(v => v[1])), x1: Math.max(...q.map(v => v[0])), y1: Math.max(...q.map(v => v[1])) }; };
+  R.houseSVG = function (st) {
+    if (!R.houseShown(st)) return '';
+    const q = st.house.pts, b = R.houseBounds(st), poly = R.stagePoly(st);
+    let s = `<path d="M${q.map(v => v[0] + ' ' + v[1]).join('L')}Z" fill="#eef0f3" stroke="#6b7480" stroke-width="10" stroke-linejoin="round"/>`;
+    const fs = Math.max(28, Math.min(60, (b.x1 - b.x0) / 45)), lab = (x, y, t) => `<text x="${x.toFixed(0)}" y="${y.toFixed(0)}" text-anchor="middle" font-size="${fs.toFixed(0)}" font-weight="700" fill="#8a93a0" letter-spacing="${(fs * 0.2).toFixed(0)}">${t}</text>`;
+    const sx0 = Math.min(...poly.map(v => v[0])), sx1 = Math.max(...poly.map(v => v[0])), sy0 = Math.min(...poly.map(v => v[1]));
+    const ym = sy0 + (R.frontY(st) - sy0) * 0.35;
+    // 袖（演奏する舞台より左右に1.5m以上あるとき）と舞台奥（反射板の裏。奥に1.5m以上あるとき）
+    if (sx0 - b.x0 > 150) s += lab((b.x0 + R.xRange(st, ym)[0]) / 2, ym, '下手袖');
+    if (b.x1 - sx1 > 150) s += lab((b.x1 + R.xRange(st, ym)[1]) / 2, ym, '上手袖');
+    if (sy0 - b.y0 > 300) s += lab(st.w / 2, (b.y0 + sy0) / 2 + fs * 0.35, st.house.backLabel || '舞台奥（反射板の裏）');
+    return s;
+  };
   R.stageSVG = function (doc, grid) {
     const st = doc.stage;
     const p = R.stagePath(st);
-    let s = `<path d="${p}" fill="#fbf6ec" stroke="#b89b6a" stroke-width="6"/>`;
+    let s = R.houseSVG(st) + `<path d="${p}" fill="#fbf6ec" stroke="#b89b6a" stroke-width="6"/>`;
     const g = grid === true ? 50 : +grid || 0;
     if (g) {
       const fy = R.frontY(st), cx = st.w / 2;
@@ -966,13 +982,14 @@ window.SS = window.SS || {};
     const pod = items.find(it => it.type === 'podium');
     const metric = q => (pod ? Math.hypot(q.x - pod.x, q.y - pod.y) : (doc.stage.d || 0) - q.y);
     // 舞台の外（客席のバンダなど）は別に数える
+    const onRw = p => !!(SS.onRunway && SS.onRunway(doc.items, p));
     const offStage = p => !R.insideStage(doc.stage, p, 0) && !tierAt(p.x, p.y);
     const floorPs = ps.filter(p => !isPerc(p) && !tierAt(p.x, p.y) && !offStage(p)).sort((a, b) => metric(a) - metric(b));
     const rowOf = new Map(); let cur = 0, last = -Infinity;
     floorPs.forEach(p => { const m = metric(p); if (m - last > 40) cur++; last = m; rowOf.set(p, cur); });
     const out = {};
     const add = (key, what) => { out[key] = out[key] || { c: 0, s: 0 }; out[key][what]++; };
-    const keyOf = p => { if (isPerc(p)) return 'perc'; if (offStage(p)) return 'off'; const t = tierAt(p.x, p.y); if (t) return 'hina' + (hno.get(t) || '?'); return 'floor' + (rowOf.get(p) || 1); };
+    const keyOf = p => { if (isPerc(p)) return 'perc'; if (offStage(p)) return onRw(p) ? 'runway' : 'off'; const t = tierAt(p.x, p.y); if (t) return 'hina' + (hno.get(t) || '?'); return 'floor' + (rowOf.get(p) || 1); };
     ps.forEach(p => { out[keyOf(p)] = out[keyOf(p)] || { c: 0, s: 0 }; if (hasChair(p)) add(keyOf(p), 'c'); });
     const pairs = SS.standPairs ? SS.standPairs(items) : new Map(), done = new Set();
     ps.filter(SS.hasStand).forEach(p => { if (done.has(p)) return; done.add(p); if (pairs.get(p)) done.add(pairs.get(p)); add(keyOf(p), 's'); });
@@ -990,7 +1007,7 @@ window.SS = window.SS || {};
   R.FORM_AUTO = [['people', '人数'], ['chairs', '椅子（ふつうの椅子の合計）'], ['stands', '譜面台の合計'], ['bench', 'ピアノ椅子（ピアノ以外の人の分）'],
     ...[1, 2, 3, 4, 5].flatMap(i => [[`hina${i}.c`, `ひな壇${i}段目の椅子`], [`hina${i}.s`, `ひな壇${i}段目の譜面台`]]),
     ...[1, 2, 3, 4, 5, 6].flatMap(i => [[`floor${i}.c`, `床の${i === 1 ? '最前列' : i + '列目'}の椅子（打楽器をのぞく）`], [`floor${i}.s`, `床の${i === 1 ? '最前列' : i + '列目'}の譜面台（打楽器をのぞく）`]]),
-    ['perc.c', '打楽器の椅子'], ['perc.s', '打楽器の譜面台']];
+    ['perc.c', '打楽器の椅子'], ['perc.s', '打楽器の譜面台'], ['runway.c', '花道の椅子'], ['runway.s', '花道の譜面台']];
   // 数を文字に。合計と打楽器は 0 も書く。段・列は、そこにだれもいなければ空けておく
   R.formAutoText = function (counts, key) {
     if (['people', 'chairs', 'stands'].includes(key)) return String(counts[key] || 0);
@@ -1111,11 +1128,11 @@ window.SS = window.SS || {};
       // ひな壇の段 → 床の列（前から）→ 打楽器 → 舞台の外 の順
       const fc = R.formCounts(doc);
       const keys = Object.keys(fc).filter(k2 => fc[k2] && typeof fc[k2] === 'object' && (fc[k2].c || fc[k2].s));
-      const ord = k2 => (/^hina/.test(k2) ? 0 : /^floor/.test(k2) ? 1000 + +k2.slice(5) : k2 === 'perc' ? 5000 : 6000);
+      const ord = k2 => (/^hina/.test(k2) ? 0 : /^floor/.test(k2) ? 1000 + +k2.slice(5) : k2 === 'perc' ? 5000 : k2 === 'runway' ? 5500 : 6000);
       // ひな壇は、記号だけだと分かりにくいので高さも書く（高い段から順に）
       const hno2 = SS.hinaNumbers ? SS.hinaNumbers(doc.items) : new Map();
       const hgtOf = n => { const t = doc.items.find(it => it.type === 'hina' && String(hno2.get(it)) === n); return t ? Math.round(t.hgt || 0) : 0; };
-      const nameOf = k2 => { if (/^hina/.test(k2)) { const n = k2.slice(4), h = hgtOf(n); return (/^\d+$/.test(n) ? `ひな壇${n}段目` : `ひな壇${n}`) + (h ? `（${h}cm）` : ''); } if (/^floor/.test(k2)) return +k2.slice(5) === 1 ? '床 最前列' : `床 ${k2.slice(5)}列目`; return k2 === 'perc' ? '打楽器' : '舞台の外'; };
+      const nameOf = k2 => { if (/^hina/.test(k2)) { const n = k2.slice(4), h = hgtOf(n); return (/^\d+$/.test(n) ? `ひな壇${n}段目` : `ひな壇${n}`) + (h ? `（${h}cm）` : ''); } if (/^floor/.test(k2)) return +k2.slice(5) === 1 ? '床 最前列' : `床 ${k2.slice(5)}列目`; return k2 === 'perc' ? '打楽器' : k2 === 'runway' ? '花道' : '舞台の外'; };
       keys.sort((a2, b2) => ord(a2) - ord(b2) || (/^hina/.test(a2) ? hgtOf(b2.slice(4)) - hgtOf(a2.slice(4)) : 0) || (a2 < b2 ? 1 : -1));
       if (keys.length) {
         if (!legendItems.length) legendItems.title = '列ごとのいす・譜面台';

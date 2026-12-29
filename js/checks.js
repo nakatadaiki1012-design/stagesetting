@@ -313,7 +313,7 @@ window.SS = window.SS || {};
       const b = pairs.get(p);
       if (b && ix(b) < ix(p)) return; // 2人で1本：1本だけ
       const s1 = SS.standPoint(p, fig), s2 = b ? SS.standPoint(b, fig) : s1;
-      shapes.push({ kind: 'stand', it: p, it2: b || null, x: (s1.x + s2.x) / 2, y: (s1.y + s2.y) / 2, r: STAND });
+      shapes.push({ kind: 'stand', it: p, it2: b || null, x: (s1.x + s2.x) / 2, y: (s1.y + s2.y) / 2, r: STAND, plays: PLAYS_ITEM.has(kind) });
     });
     const things = items.filter(it => it.type !== 'player' && !PLATFORM.has(it.type) && it.type !== 'stairs' && it.type !== 'podium');
     // 丸い楽器（ティンパニ・太鼓・シンバル）は丸で
@@ -347,9 +347,22 @@ window.SS = window.SS || {};
       if (depth >= DEPTH) { hits.push({ x0: Math.min(a.x, c.x) - 20, x1: Math.max(a.x, c.x) + 20, y0: Math.min(a.y, c.y) - 20, y1: Math.max(a.y, c.y) + 20 }); who.push(a.it, c.it); }
     }
     const tInfo = new Map(things.map(t => [t, { b: bx.get(t), tc: circOf(t) }]));
+    // 奏者が弾く楽器：いっしょにまとめた楽器か、奏者のいちばん近くにある楽器（1.5m以内）
+    const ownMemo = new Map();
+    const ownInstr = (p, t) => {
+      if (p.grp && t.grp === p.grp) return true;
+      if (!ownMemo.has(p)) {
+        let best = null, bd = 150;
+        things.forEach(o => { if (!o.grp || o.grp !== p.grp) { const q = bx.get(o), d = Math.hypot(Math.max(q.x0 - p.x, 0, p.x - q.x1), Math.max(q.y0 - p.y, 0, p.y - q.y1)); if (d < bd && !/^(table|text|box|cable|door|outlet|tap|mic|micTall|monitor)$/.test(o.type)) { bd = d; best = o; } } });
+        ownMemo.set(p, best);
+      }
+      return ownMemo.get(p) === t;
+    };
     shapes.forEach(sh => { const sb = shBox(sh); things.forEach(t => {
       // 打楽器・鍵盤・ハープなどの奏者は、自分の楽器のすぐ後ろに立つので、奏者と楽器の重なりは見ない
       if (sh.kind === 'chair' && sh.plays) return;
+      // 打楽器奏者の譜面台は、自分の楽器（マリンバ・シロフォンなど）の上に出して使うので、自分の楽器との重なりは見ない
+      if (sh.kind === 'stand' && sh.plays && ownInstr(sh.it, t)) return;
       const { b, tc } = tInfo.get(t);
       if (apart(sb, b)) return;
       if (tc ? sh.r + tc.r - Math.hypot(sh.x - tc.x, sh.y - tc.y) >= DEPTH : (turned(t) ? circRect(sh, rectOf(t)) : circBox(sh, b)) >= DEPTH) { hits.push({ x0: Math.min(b.x0, sh.x - sh.r), x1: Math.max(b.x1, sh.x + sh.r), y0: Math.min(b.y0, sh.y - sh.r), y1: Math.max(b.y1, sh.y + sh.r) }); who.push(sh.it, t); }

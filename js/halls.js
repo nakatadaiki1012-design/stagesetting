@@ -47,6 +47,8 @@ window.SS = window.SS || {};
     //   プロセニアムの間口19.8m・舞台の奥行17.5m（反射板を使わないとき）
     { pref: '神奈川', name: 'カルッツかわさき ホール', fw: 19.56, d: 10.8, shape: 'poly', q: 'plan',
       pts: [[2.13, 0], [17.55, 0], [19.56, 9.7], [17.93, 10.8], [1.68, 10.8], [0, 9.7]],
+      // 舞台全体（袖・反射板の裏を含む床。幅約30.7m・プロセニアムまで奥行17.5m）
+      house: [[-6.27, -7.92], [24.41, -7.92], [24.41, 9.7], [-6.27, 9.7]],
       note: '反射板の内側（奥の幅15.4m・プロセニアムまで約9.7m）と前の舞台のふち。ホールの舞台平面図（1:100）から読み取り' },
     { pref: '神奈川', name: '港南区民文化センター ひまわりの郷', fw: 12.8, bw: 12.8, d: 8.8, q: 'concert', note: 'シューボックス型', src: 'https://himawari-sato.com/facility/hall' },
     // ---------------- 東京都 ----------------
@@ -77,6 +79,7 @@ window.SS = window.SS || {};
     const st = { shape: h.shape || 'shell', w: Math.round(h.fw * 100), bw: Math.round(h.bw * 100), d: Math.round(h.d * 100), hall: h.name };
     if (h.pts) st.pts = h.pts.map(p => [Math.round(p[0] * 100), Math.round(p[1] * 100)]);
     if (h.podiumGap != null) st.podiumGap = Math.round(h.podiumGap * 100);
+    if (h.house) st.house = { pts: h.house.map(p => [Math.round(p[0] * 100), Math.round(p[1] * 100)]) };
     return st;
   };
   SS.HALL_Q = { plan: 'ホールの舞台図面から読み取った形', shell: '反射板寸法（公開値）', concert: 'コンサート形式（公開値）', est: '推定値・要確認', approx: '目安（公開寸法なし）・要確認' };
