@@ -293,6 +293,8 @@
         <div class="ov-step">
           <h4>④ 椅子を自動で読み取る（配置図の画像のとき）</h4>
           <button class="btn wide" id="btnTraceOpen">🔍 この図から椅子を読み取る</button>
+          <p class="hint small" style="margin:8px 0 4px">うまく読み取れない図（ホールの図面など）は、椅子を1つずつタップして写せます。パート名を入れてから、その パートの椅子を順にタップ。人は指揮者の方を向きます。</p>
+          <button class="btn wide" id="btnSeatTap">👆 図の椅子をタップして人を置く</button>
         </div>
       </div>
 
@@ -371,7 +373,7 @@
       </div>
     </div>
     <div class="pick-hint" id="pickHint" hidden><span id="pickHintText"></span><button id="pickDone" hidden>できた</button><button id="pickCancel">やめる</button></div>
-    <div class="place-hint" id="placeHint" hidden><span id="placeHintText"></span><button id="placeCancel">やめる</button></div>
+    <div class="place-hint" id="placeHint" hidden><span id="placeHintText"></span><span id="seatLabelWrap" hidden><input id="seatLabel" list="seatParts" placeholder="例：Cl" size="6"><datalist id="seatParts"><option value="Fl"><option value="Picc"><option value="Ob"><option value="Fg"><option value="Cl"><option value="B.Cl"><option value="A.Sx"><option value="T.Sx"><option value="B.Sx"><option value="Tp"><option value="Hr"><option value="Tb"><option value="Euph"><option value="Tuba"><option value="Cb"><option value="Perc"><option value="Timp"></datalist></span><button id="placeCancel">やめる</button></div>
     <div class="drop-hint" id="dropHint">ここに画像をドロップしてトレース</div>
     <div class="toast" id="toast"></div>
   </section>

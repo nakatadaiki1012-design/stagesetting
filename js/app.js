@@ -1717,6 +1717,18 @@
       drag = { kind: 'pick', start, last: { x: e.clientX, y: e.clientY } };
       return;
     }
+    if (S.placing && S.placeSeat && !handle) {
+      // 椅子の場所に、そのまま置く（ずらさない）。指揮者の方を向ける
+      const it = { id: newId(), type: 'player', x: Math.round(w.x * 10) / 10, y: Math.round(w.y * 10) / 10, rot: 0, label: $('seatLabel').value.trim() };
+      it.rot = normAngle(G.faceAngle(it, conductor()));
+      pushHistory();
+      doc().items.push(it);
+      S.placeSeat.n++;
+      S.sel = new Set([it.id]);
+      renderAll(); seatHint();
+      pointers.delete(e.pointerId);
+      return;
+    }
     if (S.placing && !handle) {
       const type = S.placing;
       setPlacing(null);
@@ -2455,7 +2467,18 @@
   });
 
   // ------------------------------------------------------------ 置く場所をタップして追加
+  // 図の椅子をタップして人を置く（下絵の配置図を写すとき）。続けて何人でも置ける
+  function startSeatTap() {
+    S.placeAuto = false;
+    S.placeSeat = { n: 0 };
+    setPlacing('player');
+    $('seatLabelWrap').hidden = false;
+    seatHint();
+    setTimeout(() => { $('seatLabel').focus(); $('seatLabel').select(); }, 60);
+  }
+  function seatHint() { if (S.placeSeat) $('placeHintText').textContent = `図の椅子をタップ → そこに置きます（${S.placeSeat.n}人）。パート名：`; }
   function setPlacing(type) {
+    if (!type) { S.placeSeat = null; if ($('seatLabelWrap')) $('seatLabelWrap').hidden = true; }
     S.placing = type;
     $('placeHint').hidden = !type;
     if (type) $('placeHintText').textContent = `「${SS.CATALOG[type].name}」を置きたい場所をタップ`;
@@ -3406,8 +3429,22 @@
     if (joinable) h += `<button class="btn wide" id="propJoin" title="選んだ楽器・譜面台を、${SS.esc(selPs[0].label || 'この奏者')} といっしょに動くようにします（場所は変えません）">🔗 選んだ物も ${SS.esc(selPs[0].label || 'この奏者')} といっしょに動かす</button>`;
     else if (grouped) h += `<label class="check" title="楽器か奏者を動かす・回すと、いっしょに動きます（Alt を押しながらだと、それだけ動きます）"><input type="checkbox" id="propGrp" checked> 楽器と奏者をいっしょに動かす</label>`;
     else if (linkable) h += `<button class="btn wide" id="propLink" title="選んだ奏者を、選んだ楽器の演奏する位置にくっつけて、いっしょに動くようにします">🔗 楽器と奏者をくっつける（いっしょに動く）</button>`;
+    // 奏者1人＋楽器：奏者はいまの場所のまま、楽器の方を向かせて、いっしょに動くようにする（図面を写すとき）
+    const instrs = sel.filter(it => it.type !== 'player' && !['hina', 'text', 'runway', 'podium', 'stairs', 'door', 'cable', 'outlet', 'tap', 'box', 'circle'].includes(it.type) && !SS.isPlatform(it));
+    if (selPs.length === 1 && instrs.length && !(joinable)) h += `<button class="btn wide" id="propFaceIns" title="${SS.esc(selPs[0].label || '奏者')} はいまの場所のまま、選んだ楽器の方を向いて、楽器といっしょに動くようにします。鍵盤（マリンバなど）は奏者の方へ向けます">👀 この場所のまま、楽器の方を向いてくっつける</button>`;
     h += `<datalist id="partList">${COMMON_PARTS.map(p => `<option value="${p}">`).join('')}</datalist>`;
     box.innerHTML = h;
+    if ($('propFaceIns')) $('propFaceIns').onclick = () => {
+      pushHistory();
+      const pl = selPs[0], cx = instrs.reduce((a, o) => a + o.x, 0) / instrs.length, cy = instrs.reduce((a, o) => a + o.y, 0) / instrs.length;
+      pl.rot = normAngle(G.faceAngle(pl, { x: cx, y: cy }));
+      const g = pl.grp || instrs.find(o => o.grp)?.grp || 'g' + newId();
+      pl.grp = g;
+      // 楽器は、奏者から見た向きにそろえる（鍵盤の弾く側が奏者の方）。丸い楽器（太鼓・シンバル）は向きを変えない
+      const ROUNDS = new Set(['timp', 'drumhead', 'cym', 'circle']);
+      instrs.forEach(o => { o.grp = g; const c = SS.CATALOG[o.type] || {}; if (!ROUNDS.has(c.shape)) o.rot = normAngle(G.faceAngle(pl, o)); });
+      render(); renderProps(); toast(`${pl.label || '奏者'} を楽器の方へ向けて、いっしょに動くようにしました`, true);
+    };
     if ($('propGrp')) $('propGrp').onchange = () => { pushHistory(); const gs = new Set(sel.map(it => it.grp).filter(Boolean)); doc().items.forEach(it => { if (gs.has(it.grp)) delete it.grp; }); render(); renderProps(); toast('楽器と奏者を、べつべつに動かせるようにしました', true); };
     if ($('propJoin')) $('propJoin').onclick = () => {
       pushHistory();
@@ -5359,6 +5396,7 @@
     $('placeHintText').textContent = '数を書きたい枠をタップ（終わるときは「やめる」）';
   }
   SS.formTypes.startAutoPlace = startAutoPlace;
+  $('btnSeatTap').onclick = () => { if (!doc().underlay) return toast('先に配置図（下絵）を読み込んでください'); startSeatTap(); };
 
   // 用紙の型：覚える・当てはめる・消す・ファイルでやりとり
   function openFormTypes() {

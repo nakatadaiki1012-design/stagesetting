@@ -159,6 +159,37 @@ const URL = process.argv[2] || 'http://localhost:8765/index.html';
   const p2 = await pos();
   check(p2.bd[0] === p0.bd[0] && p2.bd[1] === p0.bd[1], '「自動で直す」でも、客席のバンダは動かない');
 
+  // 11) 図の椅子をタップして人を置く：パート名を入れて、続けてタップ。タップした所にそのまま置き、指揮者の方を向く
+  await p.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 400; c.height = 300; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 400, 300);
+    SS.app.load({ version: 1, stage: { w: 1400, d: 1000, shape: 'rect' }, opts: {}, items: [{ id: 'pod', type: 'podium', x: 700, y: 900, rot: 180 }],
+      underlay: { src: c.toDataURL('image/jpeg'), x: 0, y: 0, w: 1400, h: 1000, rot: 0, opacity: 0.5, pxW: 400, pxH: 300, cmPerPx: 0 } });
+  });
+  await p.waitForTimeout(400);
+  await p.evaluate(() => document.getElementById('btnSeatTap').click()); await p.waitForTimeout(200);
+  check(await p.evaluate(() => !document.getElementById('seatLabelWrap').hidden), 'タップで置くモードで、パート名の欄が出る');
+  await p.fill('#seatLabel', 'Cl');
+  for (const [x, y] of [[400, 600], [500, 520], [600, 480]]) { const s0 = await toScreen(x, y); await p.mouse.click(s0[0], s0[1]); await p.waitForTimeout(150); }
+  await p.fill('#seatLabel', 'Fl');
+  { const s0 = await toScreen(900, 500); await p.mouse.click(s0[0], s0[1]); await p.waitForTimeout(150); }
+  const tp = await p.evaluate(() => SS.app.doc().items.filter(i => i.type === 'player').map(i => ({ l: i.label, x: Math.round(i.x), y: Math.round(i.y), r: i.rot })));
+  check(tp.length === 4 && tp.filter(t => t.l === 'Cl').length === 3 && tp[3].l === 'Fl', `続けて4人置ける（Cl 3人・Fl 1人：${JSON.stringify(tp)}）`);
+  check(tp.every((t, i) => Math.abs(t.x - [400, 500, 600, 900][i]) < 6 && Math.abs(t.y - [600, 520, 480, 500][i]) < 6), 'タップした所にそのまま置く');
+  check(tp[0].r < -10 && tp[3].r > 10, '指揮者の方を向く');
+  await p.evaluate(() => document.getElementById('placeCancel').click()); await p.waitForTimeout(150);
+  check(await p.evaluate(() => document.getElementById('placeHint').hidden), '「やめる」で終わる');
+
+  // 12) この場所のまま、楽器の方を向いてくっつける
+  await load({ version: 1, stage: { w: 1400, d: 1000, shape: 'rect' }, opts: {}, items: [{ id: 'pod', type: 'podium', x: 700, y: 900, rot: 180 },
+    { id: 'pp', type: 'player', label: 'Perc', x: 300, y: 300, rot: 180 }, { id: 'mr', type: 'marimba43', x: 400, y: 300, rot: 0 }] });
+  await p.evaluate(() => SS.app.select(['pp', 'mr'])); await p.waitForTimeout(200);
+  check(!!(await p.$('#propFaceIns')), '奏者と楽器を選ぶと「楽器の方を向いてくっつける」が出る');
+  await p.click('#propFaceIns'); await p.waitForTimeout(200);
+  const fi = await p.evaluate(() => { const d = SS.app.doc(); return { pp: d.items.find(i => i.id === 'pp'), mr: d.items.find(i => i.id === 'mr') }; });
+  check(fi.pp.x === 300 && fi.pp.y === 300, '奏者の場所は変わらない');
+  check(Math.abs(fi.pp.rot + 90) < 1, `奏者は右（楽器の方）を向く（${fi.pp.rot}）`);
+  check(fi.pp.grp && fi.pp.grp === fi.mr.grp && Math.abs(fi.mr.rot + 90) < 1, '楽器といっしょに動き、鍵盤は奏者の方を向く');
+
   check(!errs.length, 'エラーなし ' + errs.join(' / '));
   console.log(ng ? `NG ${ng}件` : 'すべて OK');
   await b.close();
